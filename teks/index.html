@@ -1,0 +1,929 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ТЕКС · облік робіт</title>
+<style>html,body{margin:0;background:#F2F4F6}</style>
+</head>
+<body>
+<div id="app"><div class="boot">Завантажую…</div></div>
+
+<style>
+  #app {
+    --brand: #FE6B00;
+    --brand-dim: #FFF1E6;
+    --ink: #111821;
+    --ground: #F2F4F6;
+    --surface: #FFFFFF;
+    --line: #E2E6EB;
+    --muted: #6C7885;
+    --ok: #1E7F5C;
+    --bad: #C0392B;
+
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--ground);
+    padding: 14px;
+    max-width: 780px;
+    margin: 0 auto;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  #app * { box-sizing: border-box; }
+  #app button { font: inherit; cursor: pointer; }
+  #app button:focus-visible, #app input:focus-visible, #app select:focus-visible {
+    outline: 2px solid var(--brand); outline-offset: 2px;
+  }
+  #app .boot { padding: 40px 0; text-align: center; color: var(--muted); }
+
+  html[data-standalone] body { margin: 0; background: var(--ground, #F2F4F6); }
+  html[data-standalone] #app {
+    max-width: none; min-height: 100vh;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) calc(env(safe-area-inset-right, 0px) + 12px)
+             calc(env(safe-area-inset-bottom, 0px) + 16px) calc(env(safe-area-inset-left, 0px) + 12px);
+  }
+
+  #app .topbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  #app .topbar img { width: 36px; height: 36px; border-radius: 9px; flex: none; }
+  #app .topbar h1 { font-size: 15px; font-weight: 700; margin: 0; flex: 1; letter-spacing: -.01em; }
+  #app .topbar .sum { text-align: right; font-size: 12px; color: var(--muted); line-height: 1.3; }
+  #app .topbar .sum b { display: block; color: var(--brand); font-size: 15px; font-variant-numeric: tabular-nums; }
+
+  #app .syncbar { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); margin: -4px 0 10px 2px; }
+  #app .sdot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+  #app .synbtn { border: 0; background: transparent; color: var(--muted); font-size: 14px; padding: 2px 6px; border-radius: 6px; line-height: 1; }
+  #app .synbtn:hover { color: var(--brand); }
+
+  #app .tabs { display: flex; gap: 3px; margin-bottom: 12px; background: #E6E9ED; padding: 3px; border-radius: 10px; }
+  #app .tabs button { flex: 1; border: 0; background: transparent; padding: 8px 4px; border-radius: 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  #app .tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(17,24,33,.1); }
+
+  #app .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  #app .card h2 { font-size: 12px; font-weight: 700; margin: 0 0 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  #app .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  #app .hint { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+
+  #app .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  #app .chip { border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 6px 11px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  #app .chip[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-dim); color: #B04A00; font-weight: 600; }
+  #app .chip.live { box-shadow: inset 0 0 0 1.5px var(--ok); }
+  #app .chip.live::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+  #app .chip.ghost { border-style: dashed; color: var(--muted); }
+
+  #app .readout { font-size: 50px; font-weight: 300; letter-spacing: -.035em; font-variant-numeric: tabular-nums; line-height: 1.05; margin: 8px 0 2px; color: var(--ink); }
+  #app .readout.idle { color: #B6BFC9; }
+  #app .nowline { font-size: 13px; color: var(--muted); min-height: 19px; margin-bottom: 14px; }
+
+  #app .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  #app .btn { border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 10px; padding: 11px 16px; font-size: 14px; font-weight: 600; }
+  #app .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; flex: 1 1 150px; }
+  #app .btn.dark { background: var(--ink); border-color: var(--ink); color: #fff; }
+  #app .btn.danger { color: var(--bad); border-color: #F0D5D1; }
+  #app .btn.small { padding: 7px 12px; font-size: 13px; border-radius: 8px; }
+  #app .btn:disabled { opacity: .45; cursor: default; }
+
+  #app .field { margin-bottom: 10px; }
+  #app .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  #app input[type="text"], #app input[type="date"], #app input[type="time"], #app input[type="number"],
+  #app input[type="password"], #app select {
+    width: 100%; padding: 10px; border: 1.5px solid var(--line); border-radius: 9px;
+    background: #fff; font: inherit; font-size: 14px; color: var(--ink);
+  }
+  #app .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #app .inline { display: flex; gap: 8px; }
+  #app .inline input { flex: 1; }
+
+  #app .bill { background: var(--ink); color: #fff; border-radius: 14px; padding: 18px; margin-bottom: 12px; }
+  #app .bill .brow { display: flex; justify-content: space-between; align-items: baseline; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.12); font-size: 14px; }
+  #app .bill .brow:last-of-type { border-bottom: 0; }
+  #app .bill .brow span { color: #9BA6B2; font-size: 13px; }
+  #app .bill .brow b { font-variant-numeric: tabular-nums; font-weight: 600; }
+  #app .bill .total { margin-top: 12px; padding-top: 14px; border-top: 2px solid var(--brand); display: flex; justify-content: space-between; align-items: baseline; }
+  #app .bill .total span { font-size: 13px; color: #9BA6B2; }
+  #app .bill .total b { font-size: 28px; font-weight: 600; color: var(--brand); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+
+  #app .mrow { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 13px; border-bottom: 1px solid var(--line); }
+  #app .mrow:last-child { border-bottom: 0; }
+  #app .mrow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #app .mrow .tm { font-variant-numeric: tabular-nums; color: var(--muted); }
+  #app .mrow .mn { font-variant-numeric: tabular-nums; font-weight: 600; width: 86px; text-align: right; }
+
+  #app .daygroup { margin-bottom: 14px; }
+  #app .dhead { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+  #app .row { display: flex; align-items: center; gap: 9px; padding: 7px 0; font-size: 13px; }
+  #app .row .txt { flex: 1; min-width: 0; }
+  #app .row .t1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #app .row .t2 { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  #app .row .dur { font-variant-numeric: tabular-nums; font-weight: 600; }
+  #app .x { border: 0; background: transparent; color: var(--muted); padding: 4px 6px; font-size: 15px; line-height: 1; border-radius: 6px; }
+  #app .x:hover { color: var(--bad); }
+
+  #app .projblock { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  #app .projblock:last-of-type { border-bottom: 0; }
+  #app .phead { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; font-size: 14px; font-weight: 700; }
+
+  #app .empty { color: var(--muted); font-size: 13px; padding: 18px 0; text-align: center; }
+  #app .note { font-size: 12.5px; line-height: 1.5; padding: 10px 12px; border-radius: 9px; margin-bottom: 12px; }
+  #app .note.ok { background: #E9F5F0; color: #156149; }
+  #app .note.warn { background: #FDECEA; color: #9B2F22; }
+  #app .note.info { background: var(--brand-dim); color: #A34600; }
+
+  #app .modal { position: fixed; inset: 0; background: rgba(17,24,33,.5); display: flex; align-items: center; justify-content: center; padding: 18px; z-index: 50; }
+  #app .modal .box { background: var(--surface); border-radius: 14px; padding: 16px; max-width: 540px; width: 100%; max-height: 82vh; overflow: auto; }
+  #app .modal textarea { width: 100%; height: 240px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; border: 1.5px solid var(--line); border-radius: 9px; padding: 10px; background: #fff; color: var(--ink); }
+
+  #app .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 9px; font-size: 13px; z-index: 60; }
+
+  @media (max-width: 460px) {
+    #app .readout { font-size: 42px; }
+    #app .grid2 { grid-template-columns: 1fr; }
+    #app .tabs button { font-size: 12px; }
+  }
+</style>
+
+<script>
+(function () {
+  const app = document.getElementById('app');
+  const KEY = 'teks:v1';
+  const TKEY = 'teks:token';
+  const AVA = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAYFBMVEX+agD//v3/59b+dhb+iDj+pGb+rHP/8ur+m1b+wZf/1Lj+uIf+k0r/y6j/3MT+gCz/vpH+jUL/4c3/7eL+WgD+fSP+sXz+cAn+oF0AAAAAAAAAAAAAAAAAAAAAAAAAAADJzhJZAAAB6UlEQVR42u2W25KDIAyGiRAEQa3H9v2fdLWRQ7fFU2f2YsdcOFMKHyT5SWDssssu27KmygxjMsvUufU8B4CHmD5QnwI8l2o5fx/fAs75YAMATyxXLUaASh49fjE5HgEyaO2R+OtpUY4vAIBydy7knD/IH78AAIbvcp4mT6siQE5DGe5ynkxHWVDGjVZiR+pma23/1MGNAH0Arx+ipUk5OiHdvJCca/kqgCbdOHsHMDYSgW8CRM8+AtjQ7QLk8V14ARB/G8D/C6C3AYD9cQAn8ZESQfOjAOwo6QYX+cj9ALhP9dgJd2DLPYK5Nu/TgR5Kt7wUja21+1XUJorxZ+ugUtLvaecr1NrGXySjivUT3Auplvs0XSi3dylU55iI1eoJrD/9rZbgzQyj90Nt1UKaJnxhWo4jQmCStdGGgIf64UtRE1KDq8UAQNZRBauLkBJXGhNxvNPfuvbzqIZaF1YYHTkRR/M8aZjvq7iMfJtDUaaCgFqFWOloG25CdK0ek1noWZioMAo2RxWB+42WRHrJXl3opPJJMKn1fnuDFPoOo1ZV4ej4iRgsWZiFokMagyKKIDS+ogNq45+EFI3zpBI7+dZjQ6vy48nuxkWM9i6/9vW7GPa+E1xhKcTpp6aoqJR981q17LLL/sB+AHkyEeNU/dlQAAAAAElFTkSuQmCC';
+
+  const SYNC = {
+    url: 'https://script.google.com/macros/s/AKfycbzicVt539CEzCccu0btifX78aLLj6IvhuyhnZrTTU46eqDRE6bQASj8GffYKGcbZYbb/exec',
+    token: (function () { try { return localStorage.getItem(TKEY) || ''; } catch (e) { return ''; } })()
+  };
+  function saveToken(t) { SYNC.token = t; try { localStorage.setItem(TKEY, t); } catch (e) {} }
+
+  const lsOk = (() => { try { localStorage.setItem('teks:probe', '1'); localStorage.removeItem('teks:probe'); return true; } catch (e) { return false; } })();
+  const mem = {};
+  const store = lsOk ? {
+    get: async (k) => { try { const v = localStorage.getItem(k); return v === null ? null : { value: v }; } catch (e) { return null; } },
+    set: async (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} return { value: v }; }
+  } : {
+    get: async (k) => (k in mem ? { value: mem[k] } : null),
+    set: async (k, v) => { mem[k] = v; return { value: v }; }
+  };
+
+  const DEFAULT = () => ({
+    version: 1,
+    rates: { hour: 500, badge: 20 },
+    projects: [
+      { id: 'p1', name: 'Сайт', tasks: [
+        { id: 'p1t1', name: 'Оновлення прайсу' },
+        { id: 'p1t2', name: 'Правки текстів' },
+        { id: 'p1t3', name: 'Нові сторінки' },
+        { id: 'p1t4', name: 'Інше' }
+      ]}
+    ],
+    sessions: [],
+    running: null,
+    pick: { projId: 'p1', taskId: 'p1t1' },
+    deleted: []
+  });
+
+  let state = null, tab = 'timer', ticker = null, modal = null;
+  let badges = { months: {}, undated: 0, undatedNames: [] };
+  let month = null;
+  let sync = { st: 'idle', at: null, readAt: 0, dirty: false, timer: null, err: '' };
+  let remoteReady = false, otherRunning = null, closedElsewhere = null;
+
+  /* ---------- базове ---------- */
+  const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+  const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const pad = (n) => String(n).padStart(2, '0');
+
+  function hms(ms) {
+    const t = Math.max(0, Math.floor(ms / 1000));
+    return pad(Math.floor(t / 3600)) + ':' + pad(Math.floor(t / 60) % 60) + ':' + pad(t % 60);
+  }
+  function hrs(ms) {
+    const neg = ms < 0, m = Math.round(Math.abs(ms) / 60000);
+    const h = Math.floor(m / 60), mm = m % 60;
+    let s;
+    if (!m) s = '0 хв'; else if (!h) s = mm + ' хв';
+    else if (!mm) s = h + ' год'; else s = h + ' год ' + mm + ' хв';
+    return (neg ? '−' : '') + s;
+  }
+  const money = (n) => Math.round(n).toLocaleString('uk-UA') + ' грн';
+
+  function startOfDay(ms) { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function addDays(ms, n) { const d = new Date(ms); d.setDate(d.getDate() + n); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function dateStr(ms) { const d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function monthKey(ms) { const d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
+  function dsToMs(ds) { const p = ds.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).getTime(); }
+
+  const MONTHS = ['січень', 'лютий', 'березень', 'квітень', 'травень', 'червень', 'липень', 'серпень', 'вересень', 'жовтень', 'листопад', 'грудень'];
+  const MONTHS_IN = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+  const DAYS = ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+  function monthName(key) { const p = key.split('-'); return MONTHS[+p[1] - 1] + ' ' + p[0]; }
+  function humanDate(ms) {
+    const d = new Date(ms), t = startOfDay(Date.now());
+    if (startOfDay(ms) === t) return 'Сьогодні';
+    if (startOfDay(ms) === addDays(t, -1)) return 'Вчора';
+    return d.getDate() + ' ' + MONTHS_IN[d.getMonth()] + ', ' + DAYS[d.getDay()];
+  }
+  function clock(ms) { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+
+  const proj = (id) => (state.projects || []).find(p => p.id === id) || null;
+  function task(pid, tid) { const p = proj(pid); return p ? (p.tasks.find(t => t.id === tid) || null) : null; }
+  const sessStart = (s) => s.segments[0].s;
+  const sessEnd = (s) => s.segments[s.segments.length - 1].e;
+
+  function elapsed() {
+    const r = state.running; if (!r) return 0;
+    let t = r.segments.reduce((a, g) => a + (g.e - g.s), 0);
+    if (r.currentStart) t += Date.now() - r.currentStart;
+    return t;
+  }
+  function sumBetween(from, to) {
+    let total = 0;
+    state.sessions.forEach(s => s.segments.forEach(g => { total += Math.max(0, Math.min(g.e, to) - Math.max(g.s, from)); }));
+    const r = state.running;
+    if (r) r.segments.concat(r.currentStart ? [{ s: r.currentStart, e: Date.now() }] : [])
+      .forEach(g => { total += Math.max(0, Math.min(g.e, to) - Math.max(g.s, from)); });
+    return total;
+  }
+
+  /* ---------- звʼязок ---------- */
+  async function apiOnce(payload) {
+    const res = await fetch(SYNC.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ token: SYNC.token }, payload))
+    });
+    const raw = await res.text();
+    let data;
+    try { data = JSON.parse(raw); } catch (e) { throw new Error('Google повернув сторінку замість даних'); }
+    if (!data || !data.ok) throw new Error(data && data.error ? data.error : 'таблиця відповіла помилкою');
+    return data;
+  }
+  async function api(payload, ms) {
+    let last;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const bell = new Promise((_, rej) => setTimeout(() => rej(new Error('таблиця не відповіла вчасно')), ms || 20000));
+        return await Promise.race([apiOnce(payload), bell]);
+      } catch (e) { last = e; if (i < 2) await new Promise(r => setTimeout(r, 1200 * (i + 1))); }
+    }
+    throw last;
+  }
+  function setSync(st, err) {
+    sync.st = st;
+    if (err) sync.err = String(err.message || err);
+    const el = document.getElementById('syncbadge'); if (!el) return;
+    const at = sync.at ? ' · ' + clock(sync.at) : '';
+    const map = {
+      idle: ['Очікую', '#6C7885'], load: ['Завантажую…', '#6C7885'], save: ['Зберігаю…', '#6C7885'],
+      ok: ['Збережено в таблиці' + at, '#1E7F5C'],
+      err: ['Немає звʼязку' + (sync.err ? ': ' + sync.err.slice(0, 60) : ''), '#C0392B'],
+      block: ['Не читається таблиця — запис призупинено', '#C0392B']
+    };
+    const v = map[st] || map.idle;
+    el.textContent = v[0]; el.style.color = v[1];
+    const dot = document.getElementById('syncdot'); if (dot) dot.style.background = v[1];
+  }
+  function mergeRemote(d) {
+    const dead = {};
+    (state.deleted || []).concat((d.config && d.config.deleted) || []).forEach(id => { dead[id] = 1; });
+    const seen = {}, merged = [];
+    state.sessions.concat(Array.isArray(d.sessions) ? d.sessions : []).forEach(s => {
+      if (!s || !s.id || !s.segments || !s.segments.length) return;
+      if (dead[s.id] || seen[s.id]) return;
+      seen[s.id] = 1; merged.push(s);
+    });
+    state.sessions = merged.sort((a, b) => sessStart(a) - sessStart(b));
+    state.deleted = Object.keys(dead).slice(-500);
+    if (d.badges) badges = d.badges;
+
+    const c = d.config || {};
+    if (Array.isArray(c.projects) && c.projects.length) state.projects = c.projects;
+    if (c.rates) state.rates = c.rates;
+    if (c.pick) state.pick = c.pick;
+
+    if (state.running && state.running.runId && state.sessions.some(s => s.runId === state.running.runId)) {
+      closedElsewhere = state.running; state.running = null;
+    }
+    if (state.running && c.running && c.running.currentStart && c.running.currentStart !== state.running.currentStart) {
+      otherRunning = c.running;
+    } else {
+      otherRunning = null;
+      if (!state.running && c.running && !(c.running.runId && state.sessions.some(s => s.runId === c.running.runId))) {
+        state.running = c.running;
+      }
+    }
+  }
+  async function cloudLoad() {
+    setSync('load');
+    try {
+      const d = await api({ action: 'load' });
+      mergeRemote(d); remoteReady = true;
+      sync.at = Date.now(); sync.readAt = Date.now();
+      setSync('ok'); return true;
+    } catch (e) { setSync('err', e); return false; }
+  }
+  const STALE = 60000;
+  async function cloudSave() {
+    if (sync.timer) { clearTimeout(sync.timer); sync.timer = null; }
+    if (!remoteReady || (Date.now() - (sync.readAt || 0)) > STALE) {
+      const got = await cloudLoad();
+      if (!got) { sync.dirty = true; setSync('block'); return false; }
+      render();
+    }
+    setSync('save');
+    try {
+      const d = await api({
+        action: 'save', sessions: state.sessions,
+        config: { projects: state.projects, rates: state.rates, pick: state.pick, running: state.running, deleted: state.deleted || [] }
+      });
+      if (d.badges) badges = d.badges;
+      sync.dirty = false; sync.at = Date.now(); setSync('ok'); return true;
+    } catch (e) { sync.dirty = true; setSync('err', e); return false; }
+  }
+  function scheduleCloud() {
+    sync.dirty = true;
+    if (sync.timer) clearTimeout(sync.timer);
+    sync.timer = setTimeout(cloudSave, 1500);
+  }
+  async function save() {
+    scheduleCloud();
+    try { await store.set(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  function toast(msg) {
+    const old = app.querySelector('.toast'); if (old) old.remove();
+    const el = document.createElement('div');
+    el.className = 'toast'; el.textContent = msg; app.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+  }
+
+  /* ---------- звіт ---------- */
+  function monthRange(key) {
+    const p = key.split('-');
+    const from = new Date(+p[0], +p[1] - 1, 1).getTime();
+    const to = new Date(+p[0], +p[1], 1).getTime() - 1;
+    return { from, to };
+  }
+  function monthReport(key) {
+    const r = monthRange(key);
+    const byTask = {};
+    let totalMs = 0;
+    state.sessions.forEach(s => {
+      let inRange = 0;
+      s.segments.forEach(g => { inRange += Math.max(0, Math.min(g.e, r.to) - Math.max(g.s, r.from)); });
+      if (inRange <= 0) return;
+      totalMs += inRange;
+      const k = (s.projName || '') + ' · ' + (s.taskName || '');
+      byTask[k] = (byTask[k] || 0) + inRange;
+    });
+    const b = badges.months[key] || { count: 0, names: [] };
+    const hourRate = (state.rates && state.rates.hour) || 0;
+    const badgeRate = (state.rates && state.rates.badge) || 0;
+    const hourMoney = totalMs / 3600000 * hourRate;
+    const badgeMoney = b.count * badgeRate;
+    return {
+      key, totalMs, byTask, badgeCount: b.count, badgeNames: b.names || [],
+      hourMoney, badgeMoney, total: hourMoney + badgeMoney, hourRate, badgeRate
+    };
+  }
+  function availableMonths() {
+    const set = {};
+    state.sessions.forEach(s => { set[monthKey(sessStart(s))] = 1; });
+    Object.keys(badges.months || {}).forEach(k => { set[k] = 1; });
+    set[monthKey(Date.now())] = 1;
+    return Object.keys(set).sort().reverse();
+  }
+  function reportText(rep) {
+    const L = [];
+    L.push('Звіт за ' + monthName(rep.key));
+    L.push('');
+    if (rep.totalMs > 0) {
+      L.push('РОБОТИ ПО САЙТУ');
+      Object.keys(rep.byTask).sort((a, b) => rep.byTask[b] - rep.byTask[a]).forEach(k => {
+        L.push('  ' + k + ' — ' + hrs(rep.byTask[k]));
+      });
+      L.push('  Разом: ' + hrs(rep.totalMs) + ' × ' + rep.hourRate + ' грн = ' + money(rep.hourMoney));
+      L.push('');
+    }
+    if (rep.badgeCount > 0) {
+      L.push('БЕЙДЖІ');
+      L.push('  ' + rep.badgeCount + ' шт × ' + rep.badgeRate + ' грн = ' + money(rep.badgeMoney));
+      L.push('');
+    }
+    L.push('ДО ОПЛАТИ: ' + money(rep.total));
+    return L.join('\n');
+  }
+
+  /* ---------- екран ключа ---------- */
+  function tokenScreen(err) {
+    return `
+      <div class="topbar"><img src="${AVA}" alt=""><h1>ТЕКС · облік робіт</h1></div>
+      <div class="card">
+        <h2>Ключ до таблиці</h2>
+        <p style="font-size:13.5px;line-height:1.55;margin:0 0 14px">
+          Години зберігаються у твоїй таблиці бейджів. Введи ключ один раз — він залишиться на цьому пристрої.
+        </p>
+        <div class="field"><label>Ключ</label>
+          <input type="password" id="tokin" placeholder="рядок із Apps Script" autocomplete="current-password"></div>
+        ${err ? `<div class="note warn">${esc(err)}</div>` : ''}
+        <button class="btn primary" data-act="settoken" style="width:100%">Підключити</button>
+        <div class="hint">Ключ не входить у код сторінки — за прямим посиланням стороння людина нічого не побачить.</div>
+      </div>`;
+  }
+  function renderToken(err) {
+    app.innerHTML = tokenScreen(err);
+    const btn = app.querySelector('[data-act="settoken"]'), inp = document.getElementById('tokin');
+    if (btn) btn.onclick = connectToken;
+    if (inp) { inp.onkeydown = (e) => { if (e.key === 'Enter') connectToken(); }; try { inp.focus(); } catch (e) {} }
+  }
+  async function connectToken() {
+    const inp = document.getElementById('tokin');
+    const v = ((inp && inp.value) || '').trim();
+    if (!v) { renderToken('Введи ключ'); return; }
+    saveToken(v);
+    const btn = app.querySelector('[data-act="settoken"]');
+    if (btn) { btn.textContent = 'Перевіряю…'; btn.disabled = true; }
+    try {
+      await api({ action: 'ping' }, 20000);
+      render();
+      const ok = await cloudLoad(); render();
+      if (ok) { await cloudSave(); try { await store.set(KEY, JSON.stringify(state)); } catch (e) {} }
+    } catch (e) {
+      saveToken('');
+      renderToken('Таблиця не прийняла ключ: ' + (e && e.message ? e.message : e));
+    }
+  }
+
+  /* ---------- вигляд ---------- */
+  function render() {
+    if (!SYNC.token) { renderToken(); return; }
+    if (!month) month = monthKey(Date.now());
+    const rep = monthReport(month);
+    let body = '';
+    if (tab === 'timer') body = viewTimer();
+    else if (tab === 'report') body = viewReport();
+    else if (tab === 'log') body = viewLog();
+    else body = viewTasks();
+
+    app.innerHTML = `
+      <div class="topbar">
+        <img src="${AVA}" alt="">
+        <h1>ТЕКС · облік робіт</h1>
+        <div class="sum">${monthName(monthKey(Date.now())).split(' ')[0]}<b>${money(monthReport(monthKey(Date.now())).total)}</b></div>
+      </div>
+      <div class="syncbar">
+        <span id="syncdot" class="sdot"></span><span id="syncbadge">Очікую</span>
+        <button class="synbtn" data-act="syncnow" title="Оновити">↻</button>
+        <button class="synbtn" data-act="diag" title="Діагностика">ⓘ</button>
+      </div>
+      <div class="tabs" role="tablist">
+        ${[['timer', 'Таймер'], ['report', 'Звіт'], ['log', 'Архів'], ['tasks', 'Задачі']]
+          .map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}">${n}</button>`).join('')}
+      </div>
+      ${body}${modal || ''}`;
+    bind(); startTick(); setSync(sync.st);
+  }
+
+  function viewTimer() {
+    const r = state.running, running = !!(r && r.currentStart);
+    const p = proj(state.pick.projId) || state.projects[0];
+    const activeProj = r ? proj(r.projId) : p;
+    const activeTask = r ? task(r.projId, r.taskId) : task(state.pick.projId, state.pick.taskId);
+    const drift = !!(r && (r.projId !== state.pick.projId || r.taskId !== state.pick.taskId));
+
+    const projChips = state.projects.map(x => `
+      <button class="chip ${r && r.projId === x.id ? 'live' : ''}" data-pickproj="${x.id}" aria-pressed="${state.pick.projId === x.id}">${esc(x.name)}</button>`).join('');
+    const list = proj(state.pick.projId) || p;
+    const taskChips = (list ? list.tasks : []).map(t => `
+      <button class="chip ${r && r.taskId === t.id && r.projId === list.id ? 'live' : ''}" data-picktask="${t.id}" aria-pressed="${state.pick.taskId === t.id}">${esc(t.name)}</button>`).join('')
+      + `<button class="chip ghost" data-quickadd="1">+ нова задача</button>`;
+
+    const today = sumBetween(startOfDay(Date.now()), Date.now() + 1000);
+    const rep = monthReport(monthKey(Date.now()));
+
+    return `
+      <div class="card">
+        <div class="label">Проєкт</div>
+        <div class="chips">${projChips}</div>
+        <div class="label">Задача</div>
+        <div class="chips">${taskChips}</div>
+
+        <div class="readout ${r ? '' : 'idle'}" id="readout">${hms(elapsed())}</div>
+        <div class="nowline">${r
+          ? `${running ? 'Йде відлік' : 'Пауза'} · ${esc((activeProj && activeProj.name) || '')}${activeTask ? ' · ' + esc(activeTask.name) : ''}`
+          : 'Таймер зупинено'}</div>
+
+        ${closedElsewhere ? `<div class="note ok">Цей відлік зупинено на іншому пристрої, проміжок уже записано.
+          <button class="btn small" data-act="dismissclosed" style="margin-top:8px">Зрозуміло</button></div>` : ''}
+        ${otherRunning ? `<div class="note warn">Таймер іде ще й на іншому пристрої, з ${clock(otherRunning.currentStart)}. Зупини його там, інакше час порахується двічі.
+          <button class="btn small" data-act="dismissother" style="margin-top:8px">Зрозуміло</button></div>` : ''}
+        ${drift ? `<div class="note info">Зараз рахується <b>${esc((activeTask && activeTask.name) || '')}</b>. Перемкнути — запише цей проміжок і одразу почне новий.</div>` : ''}
+
+        <div class="actions">
+          ${!r ? `<button class="btn primary" data-act="start">Почати</button>`
+            : drift ? `<button class="btn primary" data-act="switch">Перемкнути сюди</button>
+                       <button class="btn" data-act="stop">Зупинити і записати</button>`
+            : `${running ? `<button class="btn primary" data-act="pause">Пауза</button>`
+                         : `<button class="btn primary" data-act="resume">Продовжити</button>`}
+               <button class="btn" data-act="stop">Зупинити і записати</button>
+               <button class="btn danger" data-act="discard">Скинути</button>`}
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Коротко</h2>
+        <div class="mrow"><span class="nm">Сьогодні</span><span class="mn">${hrs(today)}</span></div>
+        <div class="mrow"><span class="nm">Годин цього місяця</span><span class="mn">${hrs(rep.totalMs)}</span></div>
+        <div class="mrow"><span class="nm">Бейджів цього місяця</span><span class="mn">${rep.badgeCount} шт</span></div>
+        <div class="mrow"><span class="nm">Разом до оплати</span><span class="mn" style="color:var(--brand)">${money(rep.total)}</span></div>
+      </div>`;
+  }
+
+  function viewReport() {
+    const rep = monthReport(month);
+    const months = availableMonths();
+    const keys = Object.keys(rep.byTask).sort((a, b) => rep.byTask[b] - rep.byTask[a]);
+
+    return `
+      <div class="card" style="padding:12px 14px">
+        <div class="field" style="margin:0">
+          <label>Місяць</label>
+          <select id="monthsel">${months.map(k => `<option value="${k}" ${k === month ? 'selected' : ''}>${monthName(k)}</option>`).join('')}</select>
+        </div>
+      </div>
+
+      <div class="bill">
+        <div class="brow"><span>Години по сайту</span><b>${hrs(rep.totalMs)}</b></div>
+        <div class="brow"><span>${rep.hourRate} грн за годину</span><b>${money(rep.hourMoney)}</b></div>
+        <div class="brow"><span>Бейджі</span><b>${rep.badgeCount} шт</b></div>
+        <div class="brow"><span>${rep.badgeRate} грн за бейдж</span><b>${money(rep.badgeMoney)}</b></div>
+        <div class="total"><span>До оплати за ${monthName(rep.key)}</span><b>${money(rep.total)}</b></div>
+      </div>
+
+      <div class="card">
+        <h2>Години по задачах</h2>
+        ${keys.length ? keys.map(k => `
+          <div class="mrow">
+            <span class="nm">${esc(k)}</span>
+            <span class="tm">${hrs(rep.byTask[k])}</span>
+            <span class="mn">${money(rep.byTask[k] / 3600000 * rep.hourRate)}</span>
+          </div>`).join('') : '<div class="empty">За цей місяць годин не записано</div>'}
+      </div>
+
+      <div class="card">
+        <h2>Бейджі за ${monthName(rep.key)}</h2>
+        ${rep.badgeCount ? `<div class="hint" style="margin:0 0 10px">Рахуються готові бейджі за датою замовлення.</div>
+          <div style="font-size:13px;line-height:1.7;color:var(--muted)">${rep.badgeNames.map(n => esc(n)).join(' · ')}</div>`
+          : '<div class="empty">За цей місяць бейджів немає</div>'}
+        ${badges.undated ? `<div class="note warn" style="margin:12px 0 0">${badges.undated} готових бейджів без дати замовлення — вони не потрапляють у жоден місяць. Це стара партія; якщо серед них є неоплачені, постав їм дату в таблиці.</div>` : ''}
+      </div>
+
+      <div class="actions">
+        <button class="btn dark" data-act="copyreport" style="flex:1">Текст звіту для відправки</button>
+      </div>`;
+  }
+
+  function viewLog() {
+    const groups = {};
+    state.sessions.slice().sort((a, b) => sessStart(b) - sessStart(a)).forEach(s => {
+      const k = dateStr(sessStart(s));
+      (groups[k] = groups[k] || []).push(s);
+    });
+    const keys = Object.keys(groups);
+    const now = new Date();
+    const todayVal = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+    const p0 = state.projects[0];
+
+    const form = `
+      <div class="card">
+        <h2>Додати запис вручну</h2>
+        <div class="grid2">
+          <div class="field"><label>Дата</label><input type="date" id="m-date" value="${todayVal}"></div>
+          <div class="field"><label>Проєкт</label><select id="m-proj">${state.projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
+          <div class="field"><label>Початок</label><input type="time" id="m-from" value="10:00"></div>
+          <div class="field"><label>Кінець</label><input type="time" id="m-to" value="11:00"></div>
+        </div>
+        <div class="field"><label>Задача</label><select id="m-task">${(p0 ? p0.tasks : []).map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>
+        <button class="btn small" data-act="manual">Додати</button>
+      </div>`;
+
+    if (!keys.length) return form + `<div class="card"><h2>Архів</h2><div class="empty">Записів поки немає</div></div>`;
+
+    return form + `
+      <div class="card">
+        <h2>Архів</h2>
+        ${keys.map(k => {
+          const items = groups[k];
+          const tot = items.reduce((a, s) => a + s.duration, 0);
+          return `<div class="daygroup">
+            <div class="dhead"><span>${humanDate(sessStart(items[0]))}</span><span>${hrs(tot)} · ${money(tot / 3600000 * ((state.rates && state.rates.hour) || 0))}</span></div>
+            ${items.map(s => `<div class="row">
+              <span class="txt">
+                <div class="t1">${esc(s.taskName || '—')}</div>
+                <div class="t2">${esc(s.projName || '')} · ${clock(sessStart(s))}–${clock(sessEnd(s))}</div>
+              </span>
+              <span class="dur">${hrs(s.duration)}</span>
+              <button class="x" data-delsess="${s.id}" aria-label="Видалити">×</button>
+            </div>`).join('')}
+          </div>`;
+        }).join('')}
+        <div class="inline" style="margin-top:6px">
+          <button class="btn small" data-act="export">Експорт CSV</button>
+        </div>
+      </div>`;
+  }
+
+  function viewTasks() {
+    return `
+      <div class="card">
+        <h2>Ставки</h2>
+        <div class="grid2">
+          <div class="field"><label>Грн за годину</label><input type="number" min="0" step="10" value="${(state.rates && state.rates.hour) || 0}" data-rate="hour"></div>
+          <div class="field"><label>Грн за бейдж</label><input type="number" min="0" step="1" value="${(state.rates && state.rates.badge) || 0}" data-rate="badge"></div>
+        </div>
+        <div class="hint">Бейджі рахуються з аркуша замовлень автоматично — вручну нічого вносити не треба.</div>
+      </div>
+
+      <div class="card">
+        <h2>Проєкти і задачі</h2>
+        ${state.projects.map(p => `
+          <div class="projblock">
+            <div class="phead">${esc(p.name)}
+              ${state.projects.length > 1 ? `<button class="btn small danger" style="margin-left:auto" data-delproj="${p.id}">Видалити</button>` : ''}
+            </div>
+            <div class="chips">
+              ${p.tasks.map(t => `<span class="chip">${esc(t.name)} <button class="x" data-deltask="${p.id}|${t.id}" aria-label="Видалити">×</button></span>`).join('') || '<span class="empty">Задач немає</span>'}
+            </div>
+            <div class="inline"><input type="text" placeholder="Нова задача" data-newtask="${p.id}"><button class="btn small" data-addtask="${p.id}">Додати</button></div>
+          </div>`).join('')}
+        <div style="padding-top:14px">
+          <div class="label">Новий проєкт</div>
+          <div class="inline"><input type="text" placeholder="Наприклад: Соцмережі" id="newproj"><button class="btn small" data-addproj="1">Додати</button></div>
+        </div>
+      </div>`;
+  }
+
+  /* ---------- дії ---------- */
+  function startTick() {
+    if (ticker) clearInterval(ticker);
+    if (state.running && state.running.currentStart && tab === 'timer') {
+      ticker = setInterval(() => {
+        const el = document.getElementById('readout');
+        if (el) el.textContent = hms(elapsed()); else clearInterval(ticker);
+      }, 1000);
+    }
+  }
+  function startTimer() {
+    state.running = { runId: uid(), projId: state.pick.projId, taskId: state.pick.taskId, segments: [], currentStart: Date.now() };
+    render(); save();
+  }
+  function stopAndSave(quiet) {
+    const r = state.running; if (!r) return;
+    const segs = r.segments.concat(r.currentStart ? [{ s: r.currentStart, e: Date.now() }] : []);
+    const dur = segs.reduce((a, g) => a + (g.e - g.s), 0);
+    state.running = null;
+    if (dur < 20000) { if (!quiet) { toast('Коротше за 20 секунд — не записую'); render(); save(); } return; }
+    if (r.runId && state.sessions.some(s => s.runId === r.runId)) {
+      if (!quiet) { toast('Цей проміжок уже записано з іншого пристрою'); render(); save(); }
+      return;
+    }
+    const p = proj(r.projId), t = task(r.projId, r.taskId);
+    state.sessions.push({
+      id: uid(), runId: r.runId || null, projId: r.projId, taskId: r.taskId,
+      projName: p ? p.name : '', taskName: t ? t.name : '', segments: segs, duration: dur
+    });
+    if (quiet) return;
+    toast('Записано ' + hrs(dur));
+    render(); save();
+  }
+
+  function bind() {
+    app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
+    const ms = document.getElementById('monthsel');
+    if (ms) ms.onchange = () => { month = ms.value; render(); };
+
+    app.querySelectorAll('[data-pickproj]').forEach(b => b.onclick = () => {
+      const p = proj(b.dataset.pickproj);
+      state.pick = { projId: p.id, taskId: p.tasks[0] ? p.tasks[0].id : null };
+      render(); save();
+    });
+    app.querySelectorAll('[data-picktask]').forEach(b => b.onclick = () => { state.pick.taskId = b.dataset.picktask; render(); save(); });
+    const qa = app.querySelector('[data-quickadd]');
+    if (qa) qa.onclick = () => {
+      const name = prompt('Назва нової задачі');
+      if (!name || !name.trim()) return;
+      const p = proj(state.pick.projId); if (!p) return;
+      const t = { id: uid(), name: name.trim() };
+      p.tasks.push(t); state.pick.taskId = t.id; render(); save();
+    };
+    app.querySelectorAll('[data-rate]').forEach(i => i.onchange = () => {
+      const v = parseFloat(i.value); if (isNaN(v) || v < 0) return;
+      state.rates = state.rates || {}; state.rates[i.dataset.rate] = v; render(); save();
+    });
+
+    app.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
+      const a = b.dataset.act;
+      if (a === 'start') { if (!state.pick.taskId) { toast('Спочатку обери задачу'); return; } startTimer(); }
+      if (a === 'switch') {
+        if (!state.pick.taskId) { toast('Спочатку обери задачу'); return; }
+        if (!state.running) { startTimer(); return; }
+        stopAndSave(true); startTimer();
+        const t = task(state.pick.projId, state.pick.taskId);
+        toast('Перемкнуто на ' + ((t && t.name) || 'нову задачу'));
+      }
+      if (a === 'pause') { const r = state.running; if (r && r.currentStart) { r.segments.push({ s: r.currentStart, e: Date.now() }); r.currentStart = null; } render(); save(); }
+      if (a === 'resume') { state.running.currentStart = Date.now(); render(); save(); }
+      if (a === 'stop') stopAndSave();
+      if (a === 'discard') { if (confirm('Скинути відлік без запису?')) { state.running = null; render(); save(); } }
+      if (a === 'dismissother') { otherRunning = null; render(); }
+      if (a === 'dismissclosed') { closedElsewhere = null; render(); }
+      if (a === 'manual') addManual();
+      if (a === 'export') exportCsv();
+      if (a === 'copyreport') showReport();
+      if (a === 'closemodal') { modal = null; render(); }
+      if (a === 'copybox') {
+        const ta = document.getElementById('csvbox');
+        ta.select(); ta.setSelectionRange(0, 999999);
+        try { document.execCommand('copy'); toast('Скопійовано'); } catch (e) { toast('Виділи текст і скопіюй вручну'); }
+      }
+      if (a === 'syncnow') {
+        (async () => { const a1 = await cloudLoad(); render(); const a2 = await cloudSave();
+          toast(a1 && a2 ? 'Синхронізовано' : 'Таблиця недоступна: ' + sync.err); })();
+      }
+      if (a === 'forgettoken') {
+        if (!confirm('Забути ключ на цьому пристрої?')) return;
+        saveToken(''); modal = null; renderToken();
+      }
+      if (a === 'diag') {
+        (async () => {
+          let ping = '';
+          try { await api({ action: 'ping' }, 20000); ping = 'OK — таблиця відповіла'; }
+          catch (err) { ping = 'ПОМИЛКА — ' + (err.message || err); }
+          const info = ['Тест звʼязку: ' + ping, 'Остання помилка: ' + (sync.err || 'немає'),
+            'Сховище: ' + (lsOk ? 'localStorage' : 'лише памʼять'), 'Ключ: ' + (SYNC.token ? 'збережено' : 'немає'),
+            'Записів годин: ' + state.sessions.length, 'Бейджів у памʼяті: ' + Object.keys(badges.months || {}).length + ' місяців',
+            'Протокол: ' + location.protocol, 'Онлайн: ' + (navigator.onLine ? 'так' : 'ні')].join('\n');
+          modal = `<div class="modal"><div class="box"><h2 style="margin-top:0">Діагностика</h2>
+            <textarea id="csvbox" readonly>${esc(info)}</textarea>
+            <div class="inline" style="margin-top:10px">
+              <button class="btn small" data-act="copybox">Скопіювати</button>
+              <button class="btn small" data-act="closemodal">Закрити</button>
+              <button class="btn small danger" data-act="forgettoken">Забути ключ</button>
+            </div></div></div>`;
+          render();
+        })();
+      }
+    });
+
+    app.querySelectorAll('[data-addtask]').forEach(b => b.onclick = () => {
+      const id = b.dataset.addtask, inp = app.querySelector(`[data-newtask="${id}"]`);
+      const v = inp.value.trim(); if (!v) return;
+      proj(id).tasks.push({ id: uid(), name: v }); render(); save();
+    });
+    app.querySelectorAll('[data-deltask]').forEach(b => b.onclick = () => {
+      const parts = b.dataset.deltask.split('|'), p = proj(parts[0]);
+      p.tasks = p.tasks.filter(t => t.id !== parts[1]);
+      if (state.pick.taskId === parts[1]) state.pick.taskId = p.tasks[0] ? p.tasks[0].id : null;
+      render(); save();
+    });
+    const ap = app.querySelector('[data-addproj]');
+    if (ap) ap.onclick = () => {
+      const v = document.getElementById('newproj').value.trim(); if (!v) return;
+      state.projects.push({ id: uid(), name: v, tasks: [] }); render(); save();
+    };
+    app.querySelectorAll('[data-delproj]').forEach(b => b.onclick = () => {
+      const p = proj(b.dataset.delproj);
+      if (!confirm('Видалити проєкт «' + p.name + '»? Записані години залишаться в архіві.')) return;
+      state.projects = state.projects.filter(x => x.id !== p.id);
+      if (state.pick.projId === p.id) {
+        const f = state.projects[0];
+        state.pick = { projId: f ? f.id : null, taskId: f && f.tasks[0] ? f.tasks[0].id : null };
+      }
+      render(); save();
+    });
+    app.querySelectorAll('[data-delsess]').forEach(b => b.onclick = () => {
+      state.deleted = (state.deleted || []).concat([b.dataset.delsess]).slice(-500);
+      state.sessions = state.sessions.filter(s => s.id !== b.dataset.delsess);
+      render(); save();
+    });
+    const mp = document.getElementById('m-proj');
+    if (mp) mp.onchange = () => {
+      const p = proj(mp.value);
+      document.getElementById('m-task').innerHTML = p.tasks.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+    };
+  }
+
+  function addManual() {
+    const d = document.getElementById('m-date').value;
+    const f = document.getElementById('m-from').value, t2 = document.getElementById('m-to').value;
+    const pid = document.getElementById('m-proj').value, tid = document.getElementById('m-task').value;
+    if (!d || !f || !t2) { toast('Заповни дату і час'); return; }
+    const s = new Date(d + 'T' + f).getTime();
+    let e = new Date(d + 'T' + t2).getTime();
+    if (e <= s) e += 86400000;
+    const p = proj(pid), tk = task(pid, tid);
+    state.sessions.push({
+      id: uid(), runId: null, projId: pid, taskId: tid,
+      projName: p ? p.name : '', taskName: tk ? tk.name : '',
+      segments: [{ s, e }], duration: e - s
+    });
+    toast('Запис додано'); render(); save();
+  }
+
+  function showReport() {
+    const txt = reportText(monthReport(month));
+    modal = `<div class="modal"><div class="box">
+      <h2 style="margin-top:0">Звіт за ${monthName(month)}</h2>
+      <textarea id="csvbox" readonly>${esc(txt)}</textarea>
+      <div class="inline" style="margin-top:10px">
+        <button class="btn small dark" data-act="copybox">Скопіювати</button>
+        <button class="btn small" data-act="closemodal">Закрити</button>
+      </div>
+      <div class="hint">Готовий текст — можна одразу надіслати замовнику.</div>
+    </div></div>`;
+    render();
+  }
+
+  function exportCsv() {
+    const rows = [['Дата', 'Початок', 'Кінець', 'Проєкт', 'Задача', 'Хвилини', 'Години', 'Грн']];
+    const rate = (state.rates && state.rates.hour) || 0;
+    state.sessions.slice().sort((a, b) => sessStart(a) - sessStart(b)).forEach(s => {
+      rows.push([dateStr(sessStart(s)), clock(sessStart(s)), clock(sessEnd(s)), s.projName || '', s.taskName || '',
+        Math.round(s.duration / 60000), (s.duration / 3600000).toFixed(2), Math.round(s.duration / 3600000 * rate)]);
+    });
+    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    modal = `<div class="modal"><div class="box"><h2 style="margin-top:0">CSV</h2>
+      <textarea id="csvbox" readonly>${esc(csv)}</textarea>
+      <div class="inline" style="margin-top:10px">
+        <button class="btn small" data-act="copybox">Скопіювати</button>
+        <button class="btn small" data-act="closemodal">Закрити</button>
+      </div></div></div>`;
+    render();
+  }
+
+  /* ---------- запуск ---------- */
+  (function brand() {
+    try {
+      const head = document.head || document.getElementsByTagName('head')[0];
+      if (!head) return;
+      head.querySelectorAll("link[rel*='icon']").forEach(l => l.remove());
+      [['icon', 'image/png', 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAYFBMVEX+agD//v3/59b+dhb+iDj+pGb+rHP/8ur+m1b+wZf/1Lj+uIf+k0r/y6j/3MT+gCz/vpH+jUL/4c3/7eL+WgD+fSP+sXz+cAn+oF0AAAAAAAAAAAAAAAAAAAAAAAAAAADJzhJZAAAB6UlEQVR42u2W25KDIAyGiRAEQa3H9v2fdLWRQ7fFU2f2YsdcOFMKHyT5SWDssssu27KmygxjMsvUufU8B4CHmD5QnwI8l2o5fx/fAs75YAMATyxXLUaASh49fjE5HgEyaO2R+OtpUY4vAIBydy7knD/IH78AAIbvcp4mT6siQE5DGe5ynkxHWVDGjVZiR+pma23/1MGNAH0Arx+ipUk5OiHdvJCca/kqgCbdOHsHMDYSgW8CRM8+AtjQ7QLk8V14ARB/G8D/C6C3AYD9cQAn8ZESQfOjAOwo6QYX+cj9ALhP9dgJd2DLPYK5Nu/TgR5Kt7wUja21+1XUJorxZ+ugUtLvaecr1NrGXySjivUT3Auplvs0XSi3dylU55iI1eoJrD/9rZbgzQyj90Nt1UKaJnxhWo4jQmCStdGGgIf64UtRE1KDq8UAQNZRBauLkBJXGhNxvNPfuvbzqIZaF1YYHTkRR/M8aZjvq7iMfJtDUaaCgFqFWOloG25CdK0ek1noWZioMAo2RxWB+42WRHrJXl3opPJJMKn1fnuDFPoOo1ZV4ej4iRgsWZiFokMagyKKIDS+ogNq45+EFI3zpBI7+dZjQ6vy48nuxkWM9i6/9vW7GPa+E1xhKcTpp6aoqJR981q17LLL/sB+AHkyEeNU/dlQAAAAAElFTkSuQmCC'], ['shortcut icon', 'image/png', 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAYFBMVEX+agD//v3/59b+dhb+iDj+pGb+rHP/8ur+m1b+wZf/1Lj+uIf+k0r/y6j/3MT+gCz/vpH+jUL/4c3/7eL+WgD+fSP+sXz+cAn+oF0AAAAAAAAAAAAAAAAAAAAAAAAAAADJzhJZAAAB6UlEQVR42u2W25KDIAyGiRAEQa3H9v2fdLWRQ7fFU2f2YsdcOFMKHyT5SWDssssu27KmygxjMsvUufU8B4CHmD5QnwI8l2o5fx/fAs75YAMATyxXLUaASh49fjE5HgEyaO2R+OtpUY4vAIBydy7knD/IH78AAIbvcp4mT6siQE5DGe5ynkxHWVDGjVZiR+pma23/1MGNAH0Arx+ipUk5OiHdvJCca/kqgCbdOHsHMDYSgW8CRM8+AtjQ7QLk8V14ARB/G8D/C6C3AYD9cQAn8ZESQfOjAOwo6QYX+cj9ALhP9dgJd2DLPYK5Nu/TgR5Kt7wUja21+1XUJorxZ+ugUtLvaecr1NrGXySjivUT3Auplvs0XSi3dylU55iI1eoJrD/9rZbgzQyj90Nt1UKaJnxhWo4jQmCStdGGgIf64UtRE1KDq8UAQNZRBauLkBJXGhNxvNPfuvbzqIZaF1YYHTkRR/M8aZjvq7iMfJtDUaaCgFqFWOloG25CdK0ek1noWZioMAo2RxWB+42WRHrJXl3opPJJMKn1fnuDFPoOo1ZV4ej4iRgsWZiFokMagyKKIDS+ogNq45+EFI3zpBI7+dZjQ6vy48nuxkWM9i6/9vW7GPa+E1xhKcTpp6aoqJR981q17LLL/sB+AHkyEeNU/dlQAAAAAElFTkSuQmCC'],
+       ['apple-touch-icon', 'image/jpeg', 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUEBAQEAwUEBAQGBQUGCA0ICAcHCBALDAkNExAUExIQEhIUFx0ZFBYcFhISGiMaHB4fISEhFBkkJyQgJh0gISD/2wBDAQUGBggHCA8ICA8gFRIVICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICD/wAARCAC0ALQDASIAAhEBAxEB/8QAHAABAAIDAQEBAAAAAAAAAAAAAAYHBAUIAwEC/8QAQxAAAQMDAQQFBwsDAgcBAAAAAQACAwQFBhESITFhByJBUXETFDJidIGyIzM1NkJydZGhscEVNHNS8CVEU2OCs8Lh/8QAHAEBAAMAAwEBAAAAAAAAAAAAAAUGBwECAwQI/8QANhEAAQMCAwUECQQDAQAAAAAAAQACAwQRBTFBBhIhUXFhgbHBExQiMoKRstHwNFKh4TVCciT/2gAMAwEAAhEDEQA/ANkiIsCX6DRERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERTXAMMjyqtnmrZHx0FLoHiM6OkceDQewabyfBQpXb0PxvisdzjlY5jxVDVrhoR1B2KcwOljqa1jJRdvE/woPHaqSloXyRGzuA+ZWbdeirG6q3vjtsT6CqDfk5BI54J9YEnUeCr3CcFdkF4rY7o58FLb3+Smaw6OfJqeqD2DdvPgugVB8D+k8s/FpP2V4q8Io3VcJDAAb3A4A2FwqJR4zWNo5wXkkWsTxIubHj+WXjdeirGqq3ujt0T6CqDepKJHPBPrAk6jwVE1NPLSVc1LO3Zlhe6N7e5wOhXWi5gyqN4y27yFjgx1bM0OI3Eh28a96hdp6CCBkcsLA0m4NuAU3stiFRO+SKZ5cAARfiVpURFRVfERERERERERERERERERERERERERFmW213C71raO2UklVO77LBwHeTwA5ldmsc9wa0XJXVzmsaXONgFhre49iV7yWYNt1NpADo+pl6sbff2nkNVZeM9E9JShlXkcjaubiKWM/Jt+8eLv0HirOihighZDBEyKNg0axjQA0dwA4K6YdsxJJaSrO6OQz7+Xj0VJxLamOK8dGN48zl3c/DqodjPR1ZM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']].forEach(([rel, type, href]) => {
+        const l = document.createElement('link'); l.rel = rel; l.type = type; l.href = href; head.appendChild(l);
+      });
+      document.title = 'ТЕКС · облік робіт';
+      const vp = document.querySelector('meta[name="viewport"]');
+      const vpVal = 'width=device-width, initial-scale=1, viewport-fit=cover';
+      if (vp) vp.content = vpVal;
+      else { const m = document.createElement('meta'); m.name = 'viewport'; m.content = vpVal; head.appendChild(m); }
+      [['theme-color', '#FE6B00'], ['apple-mobile-web-app-capable', 'yes'], ['mobile-web-app-capable', 'yes'],
+       ['apple-mobile-web-app-status-bar-style', 'default'], ['apple-mobile-web-app-title', 'ТЕКС']].forEach(([n, c]) => {
+        const m = document.createElement('meta'); m.name = n; m.content = c; head.appendChild(m);
+      });
+      const ml = document.createElement('link'); ml.rel = 'manifest';
+      ml.href = location.protocol === 'https:' ? 'manifest.webmanifest'
+        : URL.createObjectURL(new Blob([JSON.stringify({ name: 'ТЕКС · облік робіт', short_name: 'ТЕКС', start_url: './', display: 'standalone', background_color: '#F2F4F6', theme_color: '#FE6B00' })], { type: 'application/manifest+json' }));
+      head.appendChild(ml);
+      if (location.protocol === 'https:' && navigator.serviceWorker) {
+        window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+      }
+      const standalone = (window.navigator && window.navigator.standalone) ||
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+      if (standalone) document.documentElement.setAttribute('data-standalone', '1');
+    } catch (e) {}
+  })();
+
+  (async function init() {
+    try { const r = await store.get(KEY); state = r && r.value ? JSON.parse(r.value) : DEFAULT(); }
+    catch (e) { state = DEFAULT(); }
+    if (!state || !state.projects || !state.projects.length) state = DEFAULT();
+    state.sessions = state.sessions || [];
+    state.deleted = state.deleted || [];
+    state.rates = state.rates || { hour: 500, badge: 20 };
+    state.pick = state.pick || { projId: state.projects[0].id, taskId: state.projects[0].tasks[0].id };
+    render();
+
+    if (SYNC.token) {
+      const ok = await cloudLoad(); render();
+      if (ok) { await cloudSave(); try { await store.set(KEY, JSON.stringify(state)); } catch (e) {} }
+    }
+    setInterval(() => { if (SYNC.token && sync.dirty) cloudSave(); }, 45000);
+    window.addEventListener('online', () => { if (SYNC.token && sync.dirty) cloudSave(); });
+
+    let refreshing = false;
+    async function refreshOnReturn() {
+      if (!SYNC.token || refreshing) return;
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - (sync.readAt || 0) < 20000) return;
+      refreshing = true;
+      try { if (sync.dirty) await cloudSave(); else if (await cloudLoad()) render(); }
+      finally { refreshing = false; }
+    }
+    document.addEventListener('visibilitychange', refreshOnReturn);
+    window.addEventListener('focus', refreshOnReturn);
+    window.addEventListener('pageshow', refreshOnReturn);
+  })();
+})();
+</script>
+
+</body>
+</html>

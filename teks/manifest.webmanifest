@@ -1,0 +1,23 @@
+{
+  "name": "ТЕКС · облік робіт",
+  "short_name": "ТЕКС",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F2F4F6",
+  "theme_color": "#FE6B00",
+  "lang": "uk",
+  "icons": [
+    {
+      "src": "icon-180.jpg",
+      "sizes": "180x180",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

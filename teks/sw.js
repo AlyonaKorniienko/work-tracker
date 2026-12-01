@@ -1,7 +1,7 @@
 /* Офлайн-оболонка трекера ТЕКС.
    Запити до Apps Script через кеш не йдуть — звʼязок із таблицею завжди живий. */
 
-const CACHE = 'teks-v1';
+const CACHE = 'teks-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.jpg', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

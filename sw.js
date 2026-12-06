@@ -2,7 +2,7 @@
    Сторінка і іконки лежать у кеші, тож додаток відкривається без мережі.
    Запити до Google Apps Script через кеш НЕ йдуть — синхронізація завжди жива. */
 
-const CACHE = 'tracker-v3';
+const CACHE = 'tracker-v4';
 const SHELL = [
   './',
   './index.html',

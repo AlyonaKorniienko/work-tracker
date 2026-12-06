@@ -300,6 +300,16 @@
   let remoteReady = false;
   let otherRunning = null;
   let closedElsewhere = null;
+  let staleRunNotice = false;
+
+  /* Забутий відлік (старший за добу роботи) не має накручувати години.
+     Такий таймер — це майже завжди стара вкладка, яку забули закрити. */
+  const STALE_RUN_MS = 18 * 3600 * 1000;
+  function dropStaleRun(r) {
+    if (!r || !r.currentStart) return false;
+    const age = Date.now() - r.currentStart;
+    return !(age >= 0) || age > STALE_RUN_MS;
+  }
 
   async function apiOnce(payload) {
     const res = await fetch(SYNC.url, {
@@ -384,15 +394,19 @@
       state.running = null;
     }
 
+    /* забутий відлік не підтягуємо ні з таблиці, ні зі свого стану */
+    if (dropStaleRun(state.running)) { state.running = null; staleRunNotice = true; }
+    const cRun = dropStaleRun(c.running) ? null : c.running;
+
     /* таймер уже йде на іншому пристрої — не підміняємо свій, але попереджаємо */
-    if (state.running && c.running && c.running.currentStart &&
-        c.running.currentStart !== state.running.currentStart) {
-      otherRunning = c.running;
+    if (state.running && cRun && cRun.currentStart &&
+        cRun.currentStart !== state.running.currentStart) {
+      otherRunning = cRun;
     } else {
       otherRunning = null;
-      if (!state.running && c.running && !(c.running.runId &&
-          state.sessions.some(s => s.runId === c.running.runId))) {
-        state.running = c.running;
+      if (!state.running && cRun && !(cRun.runId &&
+          state.sessions.some(s => s.runId === cRun.runId))) {
+        state.running = cRun;
       }
     }
   }
@@ -833,6 +847,12 @@
         ${closedElsewhere ? `<div class="verdict good" style="margin:0 0 12px">
           Цей відлік зупинено на іншому пристрої, проміжок уже записано.
           <button class="btn small" data-act="dismissclosed" style="margin-top:8px">Зрозуміло</button>
+        </div>` : ''}
+
+        ${staleRunNotice ? `<div class="verdict warn" style="margin:0 0 12px">
+          Знайшла забутий таймер, що йшов понад добу — прибрала його, щоб не накрутив зайвих годин.
+          Якщо той час робочий, додай його вручну на вкладці «Історія».
+          <button class="btn small" data-act="dismissstale" style="margin-top:8px">Зрозуміло</button>
         </div>` : ''}
 
         ${otherRunning ? `<div class="verdict warn" style="margin:0 0 12px">
@@ -1609,6 +1629,7 @@
       }
       if (a === 'dismissother') { otherRunning = null; render(); return; }
       if (a === 'dismissclosed') { closedElsewhere = null; render(); return; }
+      if (a === 'dismissstale') { staleRunNotice = false; render(); return; }
       if (a === 'switch') {
         if (!state.pick.taskId) { toast('Спочатку обери задачу'); return; }
         const r = state.running;
@@ -1813,6 +1834,10 @@
     state.pick = state.pick || { catId: state.categories[0].id, taskId: state.categories[0].tasks[0].id };
     state.deleted = state.deleted || [];
     state.checkins = state.checkins || [];
+    if (dropStaleRun(state.running)) {
+      state.running = null;
+      staleRunNotice = true;
+    }
     if (!Array.isArray(state.spheres) || !state.spheres.length) state.spheres = DEFAULT().spheres;
     if ((state.version || 1) < 2) {
       state.categories.forEach(c => { if (RECOLOR[c.color]) c.color = RECOLOR[c.color]; });

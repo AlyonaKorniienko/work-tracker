@@ -2143,6 +2143,35 @@
     document.addEventListener('visibilitychange', refreshOnReturn);
     window.addEventListener('focus', refreshOnReturn);
     window.addEventListener('pageshow', refreshOnReturn);
+
+    /* стан таймера в назві вкладки: ▶ іде · ⏸ пауза · ⏹ не йде */
+    function titleNow() {
+      const r = state.running;
+      if (!r) return '⏹ Таймер не йде';
+      const t = task(r.catId, r.taskId), c = cat(r.catId);
+      const nm = (t && t.name) || (c && c.name) || '';
+      const min = Math.floor(elapsed() / 60000);
+      const dur = min >= 60 ? Math.floor(min / 60) + ' год ' + (min % 60) + ' хв' : min + ' хв';
+      return (r.currentStart ? '▶ ' : '⏸ ') + dur + (nm ? ' · ' + nm : '');
+    }
+    function paintTitle() { const t = titleNow(); if (document.title !== t) document.title = t; }
+    setInterval(paintTitle, 5000);
+    paintTitle();
+
+    /* раз на хвилину питаємо таблицю, навіть коли вкладка у фоні: бот міг стартувати чи зупинити таймер */
+    setInterval(async () => {
+      if (!SYNC.token || refreshing || sync.dirty) return;
+      refreshing = true;
+      try {
+        const before = state.running ? state.running.runId + ':' + state.running.currentStart : '';
+        if (await cloudLoad()) {
+          const after = state.running ? state.running.runId + ':' + state.running.currentStart : '';
+          if (before !== after) render();
+        }
+        paintTitle();
+      } catch (e) { /* без звʼязку — спробуємо за хвилину */ }
+      finally { refreshing = false; }
+    }, 60000);
   })();
 })();
 </script>

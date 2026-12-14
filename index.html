@@ -1613,7 +1613,8 @@
     const late = kind === 'late';
     const meta = [];
     if (t.source && t.source !== 'tracker') meta.push('<span class="badge">Люся</span>');
-    if (t.category) meta.push(esc(t.category));
+    const cn = t.category || ((cat(t.catId) || {}).name) || '';
+    if (cn) meta.push(esc(cn));
     if (t.estimate_min) meta.push(t.estimate_min + ' хв');
     if (t.recurrence) meta.push('↻ ' + esc(t.recurrence));
     meta.push(esc(dueHuman(t.due)));
@@ -1640,6 +1641,10 @@
           <button class="btn small" data-plan="start" data-id="${id}">▶ Таймер</button>
           <button class="btn small" data-plan="tomorrow" data-id="${id}">→ Завтра</button>
           <input type="date" value="${esc(t.due || '')}" data-plandue="${id}" aria-label="Перенести на дату">
+          <select data-plancat="${id}" aria-label="Напрямок" style="width:auto;padding:6px 8px;font-size:12.5px;border-radius:10px">
+            <option value="">${cn ? 'Напрямок…' : 'Без напрямку'}</option>
+            ${state.categories.map(c => `<option value="${esc(c.id)}" ${c.id === t.catId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+          </select>
         </div></div></div>`;
   }
 
@@ -1714,6 +1719,10 @@
     });
     app.querySelectorAll('[data-plandue]').forEach(i => i.onchange = () => {
       if (i.value) planPatch(i.dataset.plandue, { due: i.value });
+    });
+    app.querySelectorAll('[data-plancat]').forEach(i => i.onchange = () => {
+      const c = cat(i.value);
+      if (c) planPatch(i.dataset.plancat, { catId: c.id, category: c.name });
     });
     const ni = document.getElementById('plan-new');
     if (ni) ni.onkeydown = e => {

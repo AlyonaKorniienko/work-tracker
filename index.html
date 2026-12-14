@@ -201,7 +201,7 @@
   #app .pmeta { font-size: 12px; color: var(--muted); margin-top: 2px; }
   #app .pmeta.late { color: #B4557E; font-weight: 600; }
   #app .pact { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
-  #app .pact input[type="date"] { width: auto; padding: 6px 8px; font-size: 12.5px; border-radius: 10px; }
+  #app .pact input[type="date"], #app .pact input[type="time"] { width: auto; padding: 6px 8px; font-size: 12.5px; border-radius: 10px; }
   #app .psec { font-size: 13px; font-weight: 700; color: var(--plum); margin: 4px 0 2px; display: flex; align-items: center; gap: 6px; }
   #app .psec .cnt { background: var(--soft); color: var(--plum); border-radius: 999px; padding: 1px 8px; font-size: 11.5px; }
   #app .pempty { text-align: center; color: var(--muted); font-size: 13px; padding: 18px 0; }
@@ -1540,6 +1540,11 @@
     return d.getDate() + ' ' + MONTHS[d.getMonth()];
   }
 
+  function dueFull(t) {
+    return dueHuman(t.due) + (t.due && t.due_time ? ' ' + t.due_time : '');
+  }
+  function hmNow() { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+
   async function planLoad() {
     if (plan.loading) return;
     plan.loading = true; plan.err = '';
@@ -1574,14 +1579,14 @@
     }
   }
 
-  async function planAdd(title, due) {
+  async function planAdd(title, due, time) {
     title = (title || '').trim();
     if (!title) return;
-    const tmp = { id: 'tmp' + uid(), title: title, catId: '', category: '', due: due || '', estimate_min: 0, status: 'planned', source: 'tracker', recurrence: '', created: dateStr(Date.now()), updated: dateStr(Date.now()) };
+    const tmp = { id: 'tmp' + uid(), title: title, catId: '', category: '', due: due || '', due_time: time || '', estimate_min: 0, status: 'planned', source: 'tracker', recurrence: '', created: dateStr(Date.now()), updated: dateStr(Date.now()) };
     plan.tasks.push(tmp);
     render();
     try {
-      const r = await api({ action: 'tasks_save', tasks: [{ title: title, due: due || '', status: 'planned', source: 'tracker' }] }, 30000);
+      const r = await api({ action: 'tasks_save', tasks: [{ title: title, due: due || '', due_time: time || '', status: 'planned', source: 'tracker' }] }, 30000);
       plan.tasks = plan.tasks.filter(x => x !== tmp);
       if (r && Array.isArray(r.tasks)) r.tasks.forEach(n => plan.tasks.push(n));
       render();
@@ -1617,7 +1622,7 @@
     if (cn) meta.push(esc(cn));
     if (t.estimate_min) meta.push(t.estimate_min + ' хв');
     if (t.recurrence) meta.push('↻ ' + esc(t.recurrence));
-    meta.push(esc(dueHuman(t.due)));
+    meta.push(esc(dueFull(t)));
     const id = esc(t.id);
     if (kind === 'inbox') {
       return `<div class="ptask"><div class="pbody">
@@ -1626,6 +1631,7 @@
         <div class="pact">
           <button class="btn small primary" style="flex:0 0 auto" data-plan="accept" data-id="${id}">В план</button>
           <input type="date" value="${esc(t.due || '')}" data-plandue="${id}" aria-label="Дата">
+          <input type="time" value="${esc(t.due_time || '')}" data-plantime="${id}" aria-label="Година">
           <button class="btn small" data-plan="rename" data-id="${id}" aria-label="Змінити назву">✏️</button>
           <button class="btn small danger" data-plan="reject" data-id="${id}">Відхилити</button>
         </div></div></div>`;
@@ -1642,6 +1648,7 @@
           <button class="btn small" data-plan="start" data-id="${id}">▶ Таймер</button>
           <button class="btn small" data-plan="tomorrow" data-id="${id}">→ Завтра</button>
           <input type="date" value="${esc(t.due || '')}" data-plandue="${id}" aria-label="Перенести на дату">
+          <input type="time" value="${esc(t.due_time || '')}" data-plantime="${id}" aria-label="Година">
           <select data-plancat="${id}" aria-label="Напрямок" style="width:auto;padding:6px 8px;font-size:12.5px;border-radius:10px">
             <option value="">${cn ? 'Напрямок…' : 'Без напрямку'}</option>
             ${state.categories.map(c => `<option value="${esc(c.id)}" ${c.id === t.catId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
@@ -1654,11 +1661,13 @@
   function viewPlan() {
     const today = dateStr(Date.now());
     const all = plan.tasks;
-    const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999');
+    const byDue = (a, b) => ((a.due || '9999') + (a.due_time || '99:99')).localeCompare((b.due || '9999') + (b.due_time || '99:99'));
+    const hm = hmNow();
     const inbox = all.filter(t => t.status === 'candidate').sort(byDue);
     const open = all.filter(t => t.status === 'planned');
-    const late = open.filter(t => t.due && t.due < today).sort(byDue);
-    const now = open.filter(t => t.due === today);
+    const isLate = t => t.due && (t.due < today || (t.due === today && t.due_time && t.due_time < hm));
+    const late = open.filter(isLate).sort(byDue);
+    const now = open.filter(t => t.due === today && !isLate(t)).sort(byDue);
     const next = open.filter(t => t.due && t.due > today).sort(byDue);
     const nodate = open.filter(t => !t.due);
     const done = all.filter(t => t.status === 'done' && (t.updated || '') >= today);
@@ -1681,8 +1690,11 @@
         <div class="padd">
           <input type="text" id="plan-new" placeholder="Що треба зробити" enterkeyhint="done">
           <button class="btn small primary" style="flex:0 0 auto" data-plan="add">Додати</button>
-          <input type="date" id="plan-new-due" value="${today}" aria-label="Дата">
-          <button class="btn small" data-plan="reload" title="Оновити зі таблиці">↻ Оновити</button>
+          <div style="grid-column:1/-1;display:flex;gap:8px;align-items:center">
+            <input type="date" id="plan-new-due" value="${today}" aria-label="Дата">
+            <input type="time" id="plan-new-time" aria-label="Година (необовʼязково)">
+            <button class="btn small" data-plan="reload" title="Оновити з таблиці" style="flex:none">↻</button>
+          </div>
         </div>
       </div>
       ${top}
@@ -1706,9 +1718,9 @@
       if (a === 'reload') { planLoad(); return; }
       if (a === 'toggledone') { plan.showDone = !plan.showDone; render(); return; }
       if (a === 'add') {
-        const i = document.getElementById('plan-new'), d = document.getElementById('plan-new-due');
+        const i = document.getElementById('plan-new'), d = document.getElementById('plan-new-due'), tm = document.getElementById('plan-new-time');
         if (!i || !i.value.trim()) { toast('Напиши, що зробити'); return; }
-        planAdd(i.value, d ? d.value : ''); return;
+        planAdd(i.value, d ? d.value : '', tm ? tm.value : ''); return;
       }
       if (a === 'done') { planPatch(id, { status: 'done' }); toast('Зроблено ✓'); return; }
       if (a === 'undo') { planPatch(id, { status: 'planned' }); return; }
@@ -1734,13 +1746,19 @@
     app.querySelectorAll('[data-plandue]').forEach(i => i.onchange = () => {
       if (i.value) planPatch(i.dataset.plandue, { due: i.value });
     });
+    app.querySelectorAll('[data-plantime]').forEach(i => i.onchange = () => {
+      const t = plan.tasks.find(x => x.id === i.dataset.plantime); if (!t) return;
+      const patch = { due_time: i.value };
+      if (i.value && !t.due) patch.due = dateStr(Date.now());
+      planPatch(t.id, patch);
+    });
     app.querySelectorAll('[data-plancat]').forEach(i => i.onchange = () => {
       const c = cat(i.value);
       if (c) planPatch(i.dataset.plancat, { catId: c.id, category: c.name });
     });
     const ni = document.getElementById('plan-new');
     if (ni) ni.onkeydown = e => {
-      if (e.key === 'Enter') { const d = document.getElementById('plan-new-due'); planAdd(ni.value, d ? d.value : ''); }
+      if (e.key === 'Enter') { const d = document.getElementById('plan-new-due'), tm = document.getElementById('plan-new-time'); planAdd(ni.value, d ? d.value : '', tm ? tm.value : ''); }
     };
   }
 

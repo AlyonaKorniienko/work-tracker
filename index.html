@@ -321,6 +321,7 @@
   let remoteReady = false;
   let otherRunning = null;
   let closedElsewhere = null;
+  let doneAsk = null; /* після зупинки: чи виконана задача з плану */
   let staleRunNotice = false;
 
   /* Забутий відлік (старший за добу роботи) не має накручувати години.
@@ -856,6 +857,23 @@
 
     const now = Date.now();
     const dayT = sumBetween(startOfDay(now), now + 1000);
+    const gapInfo = (() => {
+      const from = startOfDay(now);
+      const iv = state.sessions.filter(x => x.segments && x.segments.length && sessEnd(x) > from && sessStart(x) < now)
+        .flatMap(x => x.segments.map(g => [Math.max(g.s, from), Math.min(g.e, now)]));
+      if (state.running && state.running.currentStart) {
+        state.running.segments.forEach(g => iv.push([Math.max(g.s, from), g.e]));
+        iv.push([Math.max(state.running.currentStart, from), now]);
+      }
+      iv.sort((a, b) => a[0] - b[0]);
+      const gaps = []; let sum = 0, end = null;
+      iv.forEach(([a, b]) => {
+        if (b <= a) return;
+        if (end !== null && a - end >= 60000) { gaps.push([end, a]); sum += a - end; }
+        end = end === null ? b : Math.max(end, b);
+      });
+      return { gaps, sum };
+    })();
     const weekT = sumBetween(startOfWeek(now), now + 1000);
     const dGoal = state.goals.daily * 3600000, wGoal = state.goals.weekly * 3600000;
 
@@ -878,6 +896,14 @@
         ${closedElsewhere ? `<div class="verdict good" style="margin:0 0 12px">
           Цей відлік зупинено на іншому пристрої, проміжок уже записано.
           <button class="btn small" data-act="dismissclosed" style="margin-top:8px">Зрозуміло</button>
+        </div>` : ''}
+
+        ${doneAsk ? `<div class="verdict good" style="margin:0 0 12px">
+          Задача «<b>${esc(doneAsk.title)}</b>» з плану — вже виконана?
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn small primary" data-act="plandone">Так, виконана</button>
+            <button class="btn small" data-act="plannotyet">Ще ні</button>
+          </div>
         </div>` : ''}
 
         ${staleRunNotice ? `<div class="verdict warn" style="margin:0 0 12px">
@@ -918,6 +944,7 @@
           <div class="goal">
             <div class="gtop"><b>${hrs(dayT)}</b><span>ціль ${state.goals.daily} год / день</span></div>
             <div class="bar"><i class="${dayT > dGoal ? 'over' : ''}" style="width:${Math.min(100, dGoal ? dayT / dGoal * 100 : 0)}%"></i></div>
+            ${gapInfo.sum >= 120000 ? `<div style="font-size:12px;color:var(--muted);margin-top:6px">Не відстежено сьогодні: <b>${hrs(gapInfo.sum)}</b> — між задачами таймер не йшов${gapInfo.gaps.length ? '<br>' + gapInfo.gaps.slice(-5).map(g => clock(g[0]) + '–' + clock(g[1]) + ' · ' + Math.round((g[1] - g[0]) / 60000) + ' хв').join(' · ') : ''}</div>` : ''}
           </div>
           <div class="goal">
             <div class="gtop"><b>${hrs(weekT)}</b><span>ціль ${state.goals.weekly} год / тиждень</span></div>
@@ -1619,6 +1646,7 @@
     state.pick = { catId: c.id, taskId: sub.id };
     tab = 'timer';
     startTimer();
+    if (state.running) { state.running.planId = t.id; save(); }
     toast('Таймер: ' + t.title);
   }
 
@@ -1806,11 +1834,23 @@
     state.sessions.push({
       id: uid(), runId: r.runId || null, catId: r.catId, taskId: r.taskId,
       catName: c ? c.name : '', taskName: t ? t.name : '',
-      segments: segs, duration: dur
+      segments: segs, duration: dur, planId: r.planId || null
     });
     if (quiet) return;
     toast('Записано ' + hrs(dur));
+    askPlanDone(r, t ? t.name : '');
     render(); save();
+  }
+
+  /* після зупинки: якщо це задача з плану Люсі — питаємо, чи вона вже виконана */
+  async function askPlanDone(r, taskName) {
+    const find = () => plan.tasks.find(x => x.status === 'planned' && !x.recurrence &&
+      ((r.planId && x.id === r.planId) || (taskName && String(x.title).toLowerCase() === String(taskName).toLowerCase())));
+    let hit = find();
+    if (!hit && SYNC.token && Date.now() - plan.at > 120000) {
+      try { await planLoad(); hit = find(); } catch (e) { /* без звʼязку — не питаємо */ }
+    }
+    if (hit) { doneAsk = { id: hit.id, title: hit.title }; render(); }
   }
 
   function grabNote() {
@@ -1900,6 +1940,8 @@
       }
       if (a === 'dismissother') { otherRunning = null; render(); return; }
       if (a === 'dismissclosed') { closedElsewhere = null; render(); return; }
+      if (a === 'plandone') { const id = doneAsk && doneAsk.id; doneAsk = null; if (id) planPatch(id, { status: 'done' }); toast('Задачу відмічено виконаною'); render(); return; }
+      if (a === 'plannotyet') { doneAsk = null; render(); return; }
       if (a === 'dismissstale') { staleRunNotice = false; render(); return; }
       if (a === 'switch') {
         if (!state.pick.taskId) { toast('Спочатку обери задачу'); return; }

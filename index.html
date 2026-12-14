@@ -1626,6 +1626,7 @@
         <div class="pact">
           <button class="btn small primary" style="flex:0 0 auto" data-plan="accept" data-id="${id}">В план</button>
           <input type="date" value="${esc(t.due || '')}" data-plandue="${id}" aria-label="Дата">
+          <button class="btn small" data-plan="rename" data-id="${id}" aria-label="Змінити назву">✏️</button>
           <button class="btn small danger" data-plan="reject" data-id="${id}">Відхилити</button>
         </div></div></div>`;
     }
@@ -1645,6 +1646,8 @@
             <option value="">${cn ? 'Напрямок…' : 'Без напрямку'}</option>
             ${state.categories.map(c => `<option value="${esc(c.id)}" ${c.id === t.catId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
           </select>
+          <button class="btn small" data-plan="rename" data-id="${id}" aria-label="Змінити назву">✏️</button>
+          <button class="btn small danger" data-plan="del" data-id="${id}">Видалити</button>
         </div></div></div>`;
   }
 
@@ -1714,6 +1717,17 @@
         planPatch(id, { status: 'planned', due: (t && t.due) || today }); return;
       }
       if (a === 'reject') { planPatch(id, { status: 'rejected' }); return; }
+      if (a === 'rename') {
+        const t = plan.tasks.find(x => x.id === id); if (!t) return;
+        const name = prompt('Нова назва задачі', t.title);
+        if (name && name.trim() && name.trim() !== t.title) planPatch(id, { title: name.trim() });
+        return;
+      }
+      if (a === 'del') {
+        const t = plan.tasks.find(x => x.id === id); if (!t) return;
+        if (confirm('Видалити задачу «' + t.title + '»?')) { planPatch(id, { status: 'rejected' }); toast('Видалено'); }
+        return;
+      }
       if (a === 'tomorrow') { planPatch(id, { due: dateStr(addDays(Date.now(), 1)) }); return; }
       if (a === 'start') { planStart(id); return; }
     });

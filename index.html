@@ -385,12 +385,20 @@
   function mergeRemote(d) {
     const dead = {};
     (state.deleted || []).concat((d.config && d.config.deleted) || []).forEach(id => { dead[id] = 1; });
-    const seen = {}, merged = [];
+    const seen = {}; let merged = [];
     state.sessions.concat(Array.isArray(d.sessions) ? d.sessions : []).forEach(s => {
       if (!s || !s.id || !s.segments || !s.segments.length) return;
       if (dead[s.id] || seen[s.id]) return;
       seen[s.id] = 1;
       merged.push(s);
+    });
+    /* один відлік = один запис: якщо таблиця вже має запис із таким runId (напр. від бота), */
+    /* свій локальний дубль прибираємо — інакше «Стоп» на іншому пристрої дає другу смугу */
+    const remoteRun = {};
+    (Array.isArray(d.sessions) ? d.sessions : []).forEach(s => { if (s && s.runId && s.id) remoteRun[s.runId] = s.id; });
+    merged = merged.filter(s => {
+      if (s.runId && remoteRun[s.runId] && remoteRun[s.runId] !== s.id) { dead[s.id] = 1; return false; }
+      return true;
     });
     state.sessions = merged.sort((a, b) => a.segments[0].s - b.segments[0].s);
     state.deleted = Object.keys(dead).slice(-500);

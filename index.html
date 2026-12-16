@@ -583,6 +583,14 @@
     if (!m) return '0';
     return (neg ? '−' : '') + (h ? h + ':' + pad(mm) : mm + ' хв');
   }
+  /* 1 день · 2 дні · 5 днів */
+  function plural(n, one, few, many) {
+    const a = Math.abs(n) % 100, b = a % 10;
+    if (a > 10 && a < 20) return many;
+    if (b === 1) return one;
+    if (b >= 2 && b <= 4) return few;
+    return many;
+  }
   function dayKey(ms) { const d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function startOfDay(ms) { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); }
   function startOfWeek(ms) { const d = new Date(startOfDay(ms)); const w = (d.getDay() + 6) % 7; d.setDate(d.getDate() - w); return d.getTime(); }
@@ -624,29 +632,77 @@
     return t;
   }
 
-  function sumBetween(from, to) {
-    let total = 0;
-    state.sessions.forEach(s => s.segments.forEach(g => {
-      total += Math.max(0, Math.min(g.e, to) - Math.max(g.s, from));
-    }));
+  /* ====================== ЄДИНЕ ПРАВИЛО ПІДРАХУНКУ ======================
+     Усі числа в трекері — шапка, Прогрес, Аналітика, Історія, Хронологія —
+     рахуються звідси, за трьома правилами:
+
+     1. ДЕНЬ. Час належить календарній добі, в яку він реально минув.
+        Сесія через північ ділиться: 23:05–01:04 дає 55 хв вчорашньому дню
+        і 1 год 4 хв сьогоднішньому.
+     2. ВІДЛІК, ЩО ЙДЕ. Рахується скрізь як час від старту до цієї хвилини.
+     3. НАКЛАДАННЯ. Якщо два проміжки перетинаються, спільна хвилина
+        входить у суму один раз — день не може мати більше 24 годин.
+     ====================================================================== */
+
+  function liveSegments() {
     const r = state.running;
-    if (r) {
-      const live = r.segments.concat(r.currentStart ? [{ s: r.currentStart, e: Date.now() }] : []);
-      live.forEach(g => { total += Math.max(0, Math.min(g.e, to) - Math.max(g.s, from)); });
-    }
-    return total;
+    if (!r) return [];
+    const segs = r.segments.slice();
+    if (r.currentStart) segs.push({ s: r.currentStart, e: Date.now() });
+    return segs;
   }
 
-  function stats(sessions) {
-    const byHour = new Array(24).fill(0), byCat = {}, byDay = {};
-    sessions.forEach(s => {
-      s.segments.forEach(g => eachHourChunk(g.s, g.e, (st, ms, d) => {
-        byHour[d.getHours()] += ms;
-        byDay[dayKey(st)] = (byDay[dayKey(st)] || 0) + ms;
-      }));
-      byCat[s.catId] = (byCat[s.catId] || 0) + s.duration;
-    });
-    return { byHour, byCat, byDay, total: sessions.reduce((a, s) => a + s.duration, 0) };
+  /* Усі шматки роботи у відрізку [from, to], розкладені по добах.
+     Ключ — дата, значення — список { s, e, sess, live, head, tail }.
+     head — шматок починається не там, де сесія (продовження з минулої доби).
+     tail — шматок обривається опівночі, сесія триває далі. */
+  function dayPieces(from, to) {
+    const out = {};
+    const add = (sess, live, g) => {
+      let a = Math.max(g.s, from);
+      const b = Math.min(g.e, to);
+      let guard = 0;
+      while (a < b && guard++ < 400) {
+        const cut = Math.min(b, addDays(a, 1));
+        (out[dayKey(a)] = out[dayKey(a)] || []).push({
+          s: a, e: cut, sess, live,
+          head: a > g.s, tail: cut < g.e
+        });
+        a = cut;
+      }
+    };
+    state.sessions.forEach(s => (s.segments || []).forEach(g => add(s, false, g)));
+    if (state.running) liveSegments().forEach(g => add(state.running, true, g));
+    return out;
+  }
+
+  /* сума інтервалів, де спільна хвилина рахується один раз */
+  function unionMs(list) {
+    if (!list || !list.length) return 0;
+    const a = list.map(p => [p.s, p.e]).sort((x, y) => x[0] - y[0]);
+    let total = 0, cs = a[0][0], ce = a[0][1];
+    for (let i = 1; i < a.length; i++) {
+      if (a[i][0] > ce) { total += ce - cs; cs = a[i][0]; ce = a[i][1]; }
+      else if (a[i][1] > ce) ce = a[i][1];
+    }
+    return total + (ce - cs);
+  }
+  /* сума без урахування накладань — потрібна, щоб показати різницю */
+  function rawMs(list) { return (list || []).reduce((a, p) => a + (p.e - p.s), 0); }
+
+  /* перелік календарних діб у відрізку */
+  function dayList(from, to) {
+    const out = []; let c = startOfDay(from), guard = 0;
+    while (c <= to && guard++ < 800) { out.push(c); c = addDays(c, 1); }
+    return out;
+  }
+
+  /* головна функція: скільки відпрацьовано у відрізку, за правилами вище */
+  function sumBetween(from, to) {
+    const d = dayPieces(from, to);
+    let total = 0;
+    Object.keys(d).forEach(k => { total += unionMs(d[k]); });
+    return total;
   }
 
   /* period: число днів, 0 = весь час, 'tw' = цей тиждень, 'lw' = минулий, 'custom' = свій інтервал */
@@ -664,11 +720,6 @@
       return { from: all.length ? startOfDay(Math.min.apply(null, all)) : today, to: endOfDay(today), label: 'весь час' };
     }
     return { from: addDays(today, -(period - 1)), to: endOfDay(today), label: period + ' днів' };
-  }
-
-  function inPeriod() {
-    const r = periodRange();
-    return state.sessions.filter(s => sessEnd(s) >= r.from && sessStart(s) <= r.to);
   }
 
   /* скільки робочих днів (пн–пт) у відрізку */
@@ -693,18 +744,38 @@
       const d = addDays(wStart, i);
       days.push({
         ms: d, we: i >= 5, today: d === today, future: d > today,
-        v: sumBetween(d, endOfDay(d))
+        /* межа доби береться рівно о 00:00 наступного дня, не «−1 мс»:
+           інакше підсумок тижня відрізнявся б від суми стовпчиків */
+        v: sumBetween(d, addDays(d, 1))
       });
     }
     const total = days.reduce((a, d) => a + d.v, 0);
-    const past = days.filter(d => !d.we && !d.future && !d.today).length; // робочі дні, що ПОВНІСТЮ минули
-    const left = days.filter(d => !d.we && (d.future || d.today)).length; // робочі дні попереду, з сьогоднішнім
-    const expected = past * perDay;                                       // скільки мало б бути на ранок сьогодні
+
+    /* Баланс рахується симетрично: і факт, і норма — лише за дні, що
+       ПОВНІСТЮ завершилися. Сьогодні не можна класти у факт, а в норму ні:
+       саме через це раніше виходило «+8 год» замість «+6 хв».
+       Поточний день іде окремим рядком, проти денної цілі. */
+    const past = days.filter(d => !d.we && !d.future && !d.today);
+    const factPast = past.reduce((a, d) => a + d.v, 0);
+    const norm = past.length * perDay;
+
+    const todayDay = days.find(d => d.today) || null;
+    const todayV = todayDay ? todayDay.v : 0;
+    const todayWork = !!todayDay && !todayDay.we;
+    const todayLeft = todayWork ? Math.max(0, perDay - todayV) : 0;
+
+    /* робочі дні, які ще попереду — сьогоднішній сюди не входить:
+       він уже частково відпрацьований і показується окремо */
+    const nextDays = days.filter(d => !d.we && d.future);
     const remain = Math.max(0, goal - total);
+    const afterToday = Math.max(0, remain - todayLeft);
+
     return {
-      wStart, days, total, goal, perDay, left, remain,
-      ahead: total - expected,
-      need: left > 0 ? remain / left : 0,
+      wStart, days, total, goal, perDay, remain,
+      past: past.length, factPast, norm, bal: factPast - norm,
+      todayDay, todayV, todayWork, todayLeft,
+      nextDays, perNext: nextDays.length ? afterToday / nextDays.length : 0,
+      perEven: nextDays.length ? remain / nextDays.length : 0,
       done: total >= goal
     };
   }
@@ -799,9 +870,14 @@
     }
   }
 
+  /* одна мітка часу на весь перемальовок — інакше шапка й «Прогрес»
+     можуть опинитись по різні боки хвилини й показати 4:52 проти 4:53 */
+  let renderNow = Date.now();
+
   function render() {
     if (!SYNC.token) { renderToken(); return; }
-    const today = sumBetween(startOfDay(Date.now()), Date.now() + 1000);
+    renderNow = Date.now();
+    const today = sumBetween(startOfDay(renderNow), renderNow + 1000);
     let body = '';
     if (tab === 'timer') body = viewTimer();
     else if (tab === 'resource') body = viewResource();
@@ -855,17 +931,18 @@
       <button class="chip ${r && r.taskId === t.id && r.catId === list.id ? 'live' : ''}" data-picktask="${t.id}" aria-pressed="${pickedTask === t.id}">${esc(t.name)}</button>`).join('')
       + `<button class="chip ghost" data-quickadd="1">+ нова задача</button>`;
 
-    const now = Date.now();
+    const now = renderNow || Date.now();
     const dayT = sumBetween(startOfDay(now), now + 1000);
+    /* Паузи рахуємо від моменту, коли робота СЬОГОДНІ справді почалась,
+       а не від півночі: інакше нічний сон з учорашнього хвоста
+       потрапляв у «не відстежено» як 13 годин прогулу. */
     const gapInfo = (() => {
       const from = startOfDay(now);
-      const iv = state.sessions.filter(x => x.segments && x.segments.length && sessEnd(x) > from && sessStart(x) < now)
-        .flatMap(x => x.segments.map(g => [Math.max(g.s, from), Math.min(g.e, now)]));
-      if (state.running && state.running.currentStart) {
-        state.running.segments.forEach(g => iv.push([Math.max(g.s, from), g.e]));
-        iv.push([Math.max(state.running.currentStart, from), now]);
-      }
-      iv.sort((a, b) => a[0] - b[0]);
+      const todayPieces = (dayPieces(from, now)[dayKey(from)] || []).slice().sort((a, b) => a.s - b.s);
+      const own = todayPieces.filter(p => !p.head);
+      if (!own.length) return { gaps: [], sum: 0 };
+      const begin = own[0].s;
+      const iv = todayPieces.filter(p => p.e > begin).map(p => [Math.max(p.s, begin), p.e]);
       const gaps = []; let sum = 0, end = null;
       iv.forEach(([a, b]) => {
         if (b <= a) return;
@@ -944,7 +1021,7 @@
           <div class="goal">
             <div class="gtop"><b>${hrs(dayT)}</b><span>ціль ${state.goals.daily} год / день</span></div>
             <div class="bar"><i class="${dayT > dGoal ? 'over' : ''}" style="width:${Math.min(100, dGoal ? dayT / dGoal * 100 : 0)}%"></i></div>
-            ${gapInfo.sum >= 120000 ? `<div style="font-size:12px;color:var(--muted);margin-top:6px">Не відстежено сьогодні: <b>${hrs(gapInfo.sum)}</b> — між задачами таймер не йшов${gapInfo.gaps.length ? '<br>' + gapInfo.gaps.slice(-5).map(g => clock(g[0]) + '–' + clock(g[1]) + ' · ' + Math.round((g[1] - g[0]) / 60000) + ' хв').join(' · ') : ''}</div>` : ''}
+            ${gapInfo.sum >= 120000 ? `<div style="font-size:12px;color:var(--muted);margin-top:6px">Паузи між задачами сьогодні: <b>${hrs(gapInfo.sum)}</b> — від початку роботи й дотепер таймер не йшов${gapInfo.gaps.length ? '<br>' + gapInfo.gaps.slice(-5).map(g => clock(g[0]) + '–' + clock(g[1]) + ' · ' + Math.round((g[1] - g[0]) / 60000) + ' хв').join(' · ') : ''}</div>` : ''}
           </div>
           <div class="goal">
             <div class="gtop"><b>${hrs(weekT)}</b><span>ціль ${state.goals.weekly} год / тиждень</span></div>
@@ -1015,13 +1092,11 @@
     return c || 1;
   }
 
-  function daysChart(byDay, n) {
-    const today = startOfDay(Date.now());
-    const vals = [];
-    for (let i = n - 1; i >= 0; i--) {
-      const ms = addDays(today, -i);
-      vals.push({ ms, v: byDay[dayKey(ms)] || 0, we: isWeekend(ms) });
-    }
+  /* Стовпчики — рівно ті доби, що входять у вибраний період,
+     і значення ті самі, що в усіх інших блоках. */
+  function daysChart(days, byDay) {
+    const vals = days.map(ms => ({ ms, v: byDay[dayKey(ms)] || 0, we: isWeekend(ms) }));
+    const n = vals.length;
     const goal = state.goals.daily * 3600000;
     const max = Math.max(goal * 1.1, Math.max.apply(null, vals.map(x => x.v)) * 1.1, 3600000);
     const W = 560, H = 168, base = H - 26, gap = n > 20 ? 3 : 4, bw = (W - gap * (n - 1)) / n;
@@ -1044,43 +1119,43 @@
     </svg>`;
   }
 
-  function gantt(sessions) {
-    const byDay = {};
-    sessions.forEach(s => {
-      const k = dayKey(sessStart(s));
-      (byDay[k] = byDay[k] || []).push(s);
-    });
-    const keys = Object.keys(byDay).sort().slice(-14);
+  /* Хронологія малюється з тих самих шматків, що й усі суми:
+     кожна доба показана окремо, шматок після півночі лежить на своїй добі,
+     сьогоднішній день і відлік, що йде, теж на місці. */
+  function gantt(pieces, days) {
+    const keys = days.map(dayKey).filter(k => pieces[k] && pieces[k].length).slice(-14);
     if (!keys.length) return '';
+    const dayStartOf = {};
+    days.forEach(d => { dayStartOf[dayKey(d)] = d; });
 
     let lo = 24 * 60, hi = 0;
-    keys.forEach(k => byDay[k].forEach(s => s.segments.forEach(g => {
-      const a = new Date(g.s), b = new Date(g.e);
-      lo = Math.min(lo, a.getHours() * 60 + a.getMinutes());
-      hi = Math.max(hi, b.getHours() * 60 + b.getMinutes() + (b.getDate() !== a.getDate() ? 1440 : 0));
-    })));
+    keys.forEach(k => pieces[k].forEach(p => {
+      const d0 = dayStartOf[k];
+      lo = Math.min(lo, Math.floor((p.s - d0) / 60000));
+      hi = Math.max(hi, Math.ceil((p.e - d0) / 60000));
+    }));
     lo = Math.max(0, Math.floor(lo / 60) * 60);
     hi = Math.min(1440, Math.ceil(hi / 60) * 60);
-    if (hi - lo < 360) hi = Math.min(1440, lo + 360);
+    if (hi - lo < 360) { hi = Math.min(1440, lo + 360); lo = Math.max(0, hi - 360); }
 
     const W = 560, L = 54, R = W - 6, BAR = 13, LANE = 16, GAPD = 20, TOP = 26;
     const xOf = m => L + (Math.min(Math.max(m, lo), hi) - lo) / (hi - lo) * (R - L);
 
     const blocks = keys.map(k => {
-      const items = byDay[k].slice().sort((a, b) => sessStart(a) - sessStart(b));
+      const d0 = dayStartOf[k];
+      const items = pieces[k].slice().sort((a, b) => a.s - b.s);
       const lanes = [];
-      items.forEach(s => {
-        const a = new Date(sessStart(s)), b = new Date(sessEnd(s));
-        const m0 = a.getHours() * 60 + a.getMinutes();
-        const m1 = Math.max(m0 + 1, b.getHours() * 60 + b.getMinutes() + (b.getDate() !== a.getDate() ? 1440 : 0));
-        const item = { s, m0, m1 };
+      items.forEach(p => {
+        const m0 = (p.s - d0) / 60000;
+        const m1 = Math.max(m0 + 1, (p.e - d0) / 60000);
+        const item = { p, m0, m1 };
         let put = false;
         for (const ln of lanes) {
           if (ln.every(o => m0 >= o.m1 || m1 <= o.m0)) { ln.push(item); put = true; break; }
         }
         if (!put) lanes.push([item]);
       });
-      return { k, lanes, tot: items.reduce((a, s) => a + s.duration, 0), ms: sessStart(items[0]) };
+      return { k, lanes, tot: unionMs(items), ms: d0 };
     });
 
     const H = TOP + blocks.reduce((a, b) => a + b.lanes.length * LANE + GAPD, 0) + 6;
@@ -1097,8 +1172,11 @@
       rows += `<text x="0" y="${(y + 10).toFixed(0)}" font-size="10" fill="${we ? '#B98FB4' : '#4B3A5A'}">${d.getDate()}.${pad(d.getMonth() + 1)} ${DAYS[d.getDay()]}</text>`;
       rows += `<text x="0" y="${(y + 22).toFixed(0)}" font-size="9" fill="#B3A7C2">${hrs(b.tot)}</text>`;
       b.lanes.forEach((ln, i) => ln.forEach(o => {
-        const x0 = xOf(o.m0), x1 = xOf(o.m1), c = cat(o.s.catId);
-        rows += `<rect x="${x0.toFixed(1)}" y="${(y + i * LANE).toFixed(0)}" width="${Math.max(2, x1 - x0).toFixed(1)}" height="${BAR}" rx="3" fill="${c ? c.color : '#C6AEDD'}"><title>${esc(o.s.taskName || '')} · ${esc(o.s.catName || '')} · ${clock(sessStart(o.s))}–${clock(sessEnd(o.s))}</title></rect>`;
+        const x0 = xOf(o.m0), x1 = xOf(o.m1), s = o.p.sess, c = cat(s.catId);
+        const note = (o.p.head ? ' · продовження з попередньої доби' : '')
+          + (o.p.tail ? ' · триває після півночі' : '')
+          + (o.p.live ? ' · йде зараз' : '');
+        rows += `<rect x="${x0.toFixed(1)}" y="${(y + i * LANE).toFixed(0)}" width="${Math.max(2, x1 - x0).toFixed(1)}" height="${BAR}" rx="3" fill="${c ? c.color : '#C6AEDD'}"${o.p.live ? ' opacity="0.62"' : ''}><title>${esc(s.taskName || '')} · ${esc(s.catName || '')} · ${clock(o.p.s)}–${clock(o.p.e)}${note}</title></rect>`;
       }));
       y += b.lanes.length * LANE + GAPD;
     });
@@ -1118,11 +1196,36 @@
       </div>`;
     }).join('');
 
-    let verdict, vcls;
-    if (w.done) { verdict = 'Норму на тиждень закрито. Понад неї вже ' + hrs(w.total - w.goal) + '.'; vcls = 'good'; }
-    else if (w.left === 0) { verdict = 'Тиждень добіг кінця, не вистачило ' + hrs(w.remain) + '.'; vcls = 'warn'; }
-    else if (w.ahead >= 0) { verdict = 'Випереджаєш графік на ' + hrs(w.ahead) + '. Лишилось ' + hrs(w.remain) + ' на ' + w.left + (w.left === 1 ? ' день' : ' дні') + ' — по ' + hrs(w.need) + ' на день.'; vcls = 'good'; }
-    else { verdict = 'Відстаєш від графіка на ' + hrs(-w.ahead) + '. Лишилось ' + hrs(w.remain) + ' на ' + w.left + (w.left === 1 ? ' день' : ' дні') + ' — по ' + hrs(w.need) + ' на день.'; vcls = 'warn'; }
+    const nextNames = w.nextDays.map(d => DAYS[new Date(d.ms).getDay()]);
+    const nextList = nextNames.length === 1 ? nextNames[0]
+      : nextNames.slice(0, -1).join(', ') + ' і ' + nextNames[nextNames.length - 1];
+
+    /* Висновок складається з двох окремих тверджень, щоб вони не сперечались:
+       де ти за завершеними днями — і що лишилось зробити. */
+    let balPart;
+    if (!w.past) balPart = 'Тиждень щойно почався.';
+    else if (w.bal >= 60000) balPart = 'За завершені дні ти попереду норми на ' + hrs(w.bal) + '.';
+    else if (w.bal <= -60000) balPart = 'За завершені дні ти відстаєш від норми на ' + hrs(-w.bal) + '.';
+    else balPart = 'За завершені дні ти рівно в нормі.';
+
+    let planPart, vcls = w.bal >= 0 ? 'good' : 'warn';
+    if (w.done) {
+      planPart = 'Норму на тиждень закрито, понад неї вже ' + hrs(w.total - w.goal) + '.';
+      vcls = 'good';
+    } else if (w.todayWork && w.todayLeft > 0 && w.nextDays.length) {
+      planPart = 'Щоб закрити ' + state.goals.weekly + ' год: сьогодні ще ' + hrs(w.todayLeft)
+        + ', потім ' + nextList + ' — по ' + hrs(w.perNext) + '.';
+    } else if (w.todayWork && w.todayLeft > 0) {
+      planPart = 'Сьогодні останній робочий день тижня, лишилось ' + hrs(w.remain) + '.';
+      vcls = 'warn';
+    } else if (w.nextDays.length) {
+      planPart = (w.todayWork ? 'Денну ціль на сьогодні закрито. ' : '')
+        + 'Лишилось ' + hrs(w.remain) + ' на ' + nextList + ' — по ' + hrs(w.perEven) + '.';
+    } else {
+      planPart = 'Робочі дні тижня скінчились, не вистачило ' + hrs(w.remain) + '.';
+      vcls = 'warn';
+    }
+    const verdict = balPart + ' ' + planPart;
 
     const d0 = new Date(w.wStart), d1 = new Date(addDays(w.wStart, 6));
 
@@ -1136,9 +1239,9 @@
         <div class="bar" style="height:10px"><i class="${w.done ? 'over' : ''}" style="width:${pct.toFixed(1)}%"></i></div>
 
         <div class="wkmetrics">
-          <div><b>${w.done ? '—' : hrs(w.remain)}</b><span>лишилось до норми</span></div>
-          <div><b>${w.left}</b><span>${w.left === 1 ? 'робочий день попереду' : 'робочих днів попереду'}</span></div>
-          <div><b>${w.left && !w.done ? hrs(w.need) : '—'}</b><span>треба на день</span></div>
+          <div><b>${w.done ? '—' : hrs(w.remain)}</b><span>лишилось до ${state.goals.weekly} год</span></div>
+          <div><b>${hrs(w.todayV)}</b><span>${w.todayWork ? 'сьогодні з ' + state.goals.daily + ' год' : 'сьогодні (вихідний)'}</span></div>
+          <div><b style="color:${!w.past ? 'inherit' : (w.bal >= 0 ? '#4FA88B' : '#B4557E')}">${!w.past ? '—' : (w.bal >= 0 ? '+' : '') + hrs(w.bal)}</b><span>${w.past ? 'баланс за ' + w.past + ' ' + plural(w.past, 'завершений день', 'завершені дні', 'завершених днів') : 'завершених днів ще немає'}</span></div>
         </div>
 
         <div class="wkdays">${bars}</div>
@@ -1203,29 +1306,50 @@
   }
 
   function viewStats() {
-    const list = inPeriod();
-    const s = stats(list);
+    const r = periodRange();
+    const upto = Math.min(r.to, Date.now());
+    const today0 = startOfDay(Date.now());
+
+    /* один прохід по періоду — і графіки, і підсумки беруть числа звідси */
+    const pieces = dayPieces(r.from, upto);
+    const days = dayList(r.from, upto).slice(-60);
+    const byDay = {};
+    days.forEach(d => { byDay[dayKey(d)] = unionMs(pieces[dayKey(d)] || []); });
+    const total = days.reduce((a, d) => a + byDay[dayKey(d)], 0);
+    const overlap = days.reduce((a, d) => a + rawMs(pieces[dayKey(d)] || []), 0) - total;
+
+    const byCat = {}, byHour = new Array(24).fill(0);
+    days.forEach(d => (pieces[dayKey(d)] || []).forEach(p => {
+      byCat[p.sess.catId] = (byCat[p.sess.catId] || 0) + (p.e - p.s);
+      eachHourChunk(p.s, p.e, (st, ms, dt) => { byHour[dt.getHours()] += ms; });
+    }));
     const cats = state.categories
-      .map(c => ({ c, v: s.byCat[c.id] || 0 }))
+      .map(c => ({ c, v: byCat[c.id] || 0 }))
       .filter(x => x.v > 0)
       .sort((a, b) => b.v - a.v);
     const maxCat = cats.length ? cats[0].v : 1;
+    const catSum = cats.reduce((a, x) => a + x.v, 0) || 1;
 
-    if (!list.length) {
+    if (!total) {
       return weekPanel() + periodBar() + `<div class="card"><h2>Аналітика</h2>
         <div class="empty"><img src="${DECOR}" alt="">За цей період ще немає записів.<br>Вибери інший інтервал або запусти таймер.</div></div>`;
     }
 
-    const r = periodRange();
-    const workdays = Math.max(1, workdaysBetween(r.from, Math.min(r.to, Date.now())));
-    const weekendMs = list.reduce((a, s) => a + (isWeekend(sessStart(s)) ? s.duration : 0), 0);
-    const spanDays = Math.min(60, Math.max(1, Math.round((Math.min(r.to, Date.now()) - r.from) / 86400000) + 1));
-    const norm = workdays * (state.goals.daily || 8) * 3600000;
+    /* норма і факт — за тими самими днями: лише ті, що повністю завершились */
+    const perDayMs = (state.goals.daily || 8) * 3600000;
+    const doneDays = days.filter(d => d < today0 && !isWeekend(d));
+    const factDone = doneDays.reduce((a, d) => a + byDay[dayKey(d)], 0);
+    const norm = doneDays.length * perDayMs;
+    const bal = factDone - norm;
+    const todayIn = days.some(d => d === today0);
+    const todayMs = todayIn ? byDay[dayKey(today0)] : 0;
+    const weekendMs = days.filter(d => isWeekend(d)).reduce((a, d) => a + byDay[dayKey(d)], 0);
+    const avgDone = doneDays.length ? factDone / doneDays.length : 0;
 
     return weekPanel() + balanceChart() + periodBar() + `
       <div class="card">
         <h2>Коли ти працюєш</h2>
-        ${dial(s.byHour)}
+        ${dial(byHour)}
         <div class="hint">Кожен промінь — година доби. Що довший, то більше часу ти в ній працювала.</div>
       </div>
 
@@ -1235,28 +1359,33 @@
           <div class="catrow">
             <span class="nm">${esc(x.c.name)}</span>
             <span class="track"><i style="width:${(x.v / maxCat * 100).toFixed(1)}%;background:${x.c.color}"></i></span>
-            <span class="val">${hrs(x.v)} · ${Math.round(x.v / s.total * 100)}%</span>
+            <span class="val">${hrs(x.v)} · ${Math.round(x.v / catSum * 100)}%</span>
           </div>`).join('')}
       </div>
 
       <div class="card">
         <h2>Хронологія днів</h2>
-        ${gantt(list)}
+        ${gantt(pieces, days)}
         <div class="chips" style="margin:10px 0 0">
           ${cats.map(x => `<span class="chip" style="font-size:12px;padding:3px 9px"><span class="dot" style="background:${x.c.color}"></span>${esc(x.c.name)}</span>`).join('')}
         </div>
-        <div class="hint">Смуга — один проміжок роботи. Коли проміжки накладаються, вони розходяться на два рядки.</div>
+        <div class="hint">Смуга — один проміжок роботи в межах доби. Робота через північ розрізається: хвіст видно вже на наступному дні. Коли проміжки накладаються, вони розходяться на два рядки, але спільний час у сумі дня рахується один раз. Блідіша смуга — відлік, що йде просто зараз.</div>
       </div>
 
       <div class="card">
         <h2>По днях · ${r.label}</h2>
-        ${daysChart(s.byDay, spanDays)}
+        ${daysChart(days, byDay)}
         <div class="wkmetrics" style="margin-top:14px">
-          <div><b>${hrs(s.total)}</b><span>всього за період</span></div>
-          <div><b>${hrs(s.total / workdays)}</b><span>у середньому за робочий день</span></div>
-          <div><b style="color:${s.total - norm >= 0 ? '#4FA88B' : '#B4557E'}">${s.total - norm >= 0 ? '+' : ''}${hrs(s.total - norm)}</b><span>проти норми ${hrs(norm)}</span></div>
+          <div><b>${hrs(total)}</b><span>всього за період</span></div>
+          <div><b>${doneDays.length ? hrs(avgDone) : '—'}</b><span>${doneDays.length ? 'у середньому за завершений робочий день' : 'завершених робочих днів ще немає'}</span></div>
+          <div><b style="color:${!doneDays.length ? 'inherit' : (bal >= 0 ? '#4FA88B' : '#B4557E')}">${!doneDays.length ? '—' : (bal >= 0 ? '+' : '') + hrs(bal)}</b><span>${doneDays.length ? 'проти норми ' + hrs(norm) : 'норми ще немає'}</span></div>
         </div>
-        <div class="hint">Норма рахується як ${workdays} ${workdays === 1 ? 'робочий день' : 'робочих днів'} пн–пт × ${state.goals.daily} год. Години вихідних${weekendMs ? ' (' + hrs(weekendMs) + ')' : ''} входять у суму, але вихідні не збільшують норму. Рожеві стовпчики й світлий фон — субота й неділя.</div>
+        <div class="hint">
+          Сума стовпчиків дорівнює «всього за період» — скрізь той самий підрахунок.
+          Баланс рахується лише за ${doneDays.length} ${plural(doneDays.length, 'завершений робочий день', 'завершені робочі дні', 'завершених робочих днів')} пн–пт × ${state.goals.daily} год:
+          день, який ще триває, не йде ні у факт, ні в норму.${todayIn ? ' Сьогодні окремо: ' + hrs(todayMs) + '.' : ''}
+          Години вихідних${weekendMs ? ' (' + hrs(weekendMs) + ')' : ''} входять у суму, але норми не збільшують — рожеві стовпчики й світлий фон.${overlap >= 60000 ? ' Проміжки подекуди накладаються: ' + hrs(overlap) + ' спільного часу враховано один раз.' : ''}
+        </div>
       </div>`;
   }
 
@@ -1501,12 +1630,15 @@
   }
 
   function viewHistory() {
-    const groups = {};
-    state.sessions.slice().sort((a, b) => sessStart(b) - sessStart(a)).forEach(s => {
-      const k = dayKey(sessStart(s));
-      (groups[k] = groups[k] || []).push(s);
-    });
-    const keys = Object.keys(groups);
+    /* ті самі шматки, що й у графіках: робота через північ лежить
+       на обох добах, відлік, що йде, видно одразу */
+    const nowMs = Date.now();
+    const first = state.sessions.length
+      ? startOfDay(Math.min.apply(null, state.sessions.map(sessStart)))
+      : startOfDay(nowMs);
+    const groups = dayPieces(Math.min(first, startOfDay(nowMs)), nowMs + 1000);
+    Object.keys(groups).forEach(k => groups[k].sort((a, b) => b.s - a.s));
+    const keys = Object.keys(groups).sort().reverse();
     const now = new Date();
     const todayVal = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
 
@@ -1534,21 +1666,27 @@
         <h2>Історія</h2>
         ${keys.map(k => {
           const items = groups[k];
-          const tot = items.reduce((a, s) => a + s.duration, 0);
+          const tot = unionMs(items);
+          const over = rawMs(items) - tot;
           return `<div class="daygroup">
-            <div class="dhead"><span>${humanDate(sessStart(items[0]))}</span><span>${hrs(tot)}</span></div>
-            ${items.map(s => {
-              const c = cat(s.catId);
+            <div class="dhead"><span>${humanDate(startOfDay(items[0].s))}</span><span>${hrs(tot)}</span></div>
+            ${items.map(p => {
+              const s = p.sess, c = cat(s.catId);
+              const mark = p.head ? '↳ ' : '';
+              const note = (p.head ? ' · продовження з ' + DAYS[new Date(p.s - 1).getDay()] : '')
+                + (p.tail ? ' · триває далі після півночі' : '');
               return `<div class="row">
-                <span class="dot" style="background:${c ? c.color : '#D8CCE4'}"></span>
+                <span class="dot" style="background:${c ? c.color : '#D8CCE4'}${p.live ? ';opacity:.55' : ''}"></span>
                 <span class="txt">
-                  <div class="t1">${esc(s.taskName || '—')}</div>
-                  <div class="t2">${esc(s.catName || (c ? c.name : ''))} · ${clock(sessStart(s))}–${clock(sessEnd(s))}</div>
+                  <div class="t1">${mark}${esc(s.taskName || '—')}${p.live ? ' <span style="color:var(--muted);font-weight:400">· йде зараз</span>' : ''}</div>
+                  <div class="t2">${esc(s.catName || (c ? c.name : ''))} · ${clock(p.s)}–${p.live ? 'зараз' : clock(p.e)}${note}</div>
                 </span>
-                <span class="dur">${hrs(s.duration)}</span>
-                <button class="x" data-delsess="${s.id}" aria-label="Видалити запис">×</button>
+                <span class="dur">${hrs(p.e - p.s)}</span>
+                ${p.live ? '<span class="x" style="opacity:.25" aria-hidden="true">·</span>'
+                         : `<button class="x" data-delsess="${s.id}" aria-label="Видалити запис"${p.head || p.tail ? ' title="Запис перетинає північ — видалиться повністю, з обох днів"' : ''}>×</button>`}
               </div>`;
             }).join('')}
+            ${over >= 60000 ? `<div class="hint" style="margin:2px 0 8px">Проміжки накладаються на ${hrs(over)} — у сумі дня цей час порахований один раз.</div>` : ''}
           </div>`;
         }).join('')}
         <div class="inline" style="margin-top:6px">
